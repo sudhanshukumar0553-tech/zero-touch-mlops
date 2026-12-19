@@ -13,7 +13,15 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
 RUN pip install --upgrade pip setuptools && \
-    pip install -r requirements.txt
+    pip install -r requirements.txt && \
+    pip uninstall -y pip setuptools wheel || true && \
+    rm -rf /opt/venv/bin/pip* \
+           /opt/venv/lib/python3.11/site-packages/pip* \
+           /opt/venv/lib/python3.11/site-packages/setuptools* \
+           /opt/venv/lib/python3.11/site-packages/pkg_resources* \
+           /opt/venv/lib/python3.11/site-packages/_distutils_hack* \
+           /opt/venv/lib/python3.11/site-packages/distutils-precedence.pth \
+           /opt/venv/lib/python3.11/site-packages/wheel*
 
 
 FROM python:3.11-slim AS runtime
@@ -23,11 +31,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     PORT=8000
 
-# Patch base OS packages and system Python packaging tools to minimize container CVEs
+# Patch base OS packages and remove bundled ensurepip/pip/setuptools/wheel (e.g., CVE-2025-47273)
 RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
-    rm -rf /var/lib/apt/lists/* && \
-    /usr/local/bin/python -m pip install --no-cache-dir --upgrade pip setuptools
+    rm -rf /var/lib/apt/lists/* \
+           /root/.cache \
+           /usr/local/lib/python3.11/ensurepip \
+           /usr/local/bin/pip* \
+           /usr/local/lib/python3.11/site-packages/pip* \
+           /usr/local/lib/python3.11/site-packages/setuptools* \
+           /usr/local/lib/python3.11/site-packages/pkg_resources* \
+           /usr/local/lib/python3.11/site-packages/_distutils_hack* \
+           /usr/local/lib/python3.11/site-packages/distutils-precedence.pth \
+           /usr/local/lib/python3.11/site-packages/wheel*
 
 # Run container as a dedicated unprivileged user
 RUN groupadd --gid 10001 appuser && \
@@ -39,6 +55,9 @@ COPY --from=builder /opt/venv /opt/venv
 COPY --chown=appuser:appuser app ./app
 
 USER appuser
+
+# Verify runtime app imports cleanly without pip/setuptools/ensurepip
+RUN python -c "from app.main import app; assert app is not None"
 
 EXPOSE 8000
 
