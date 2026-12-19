@@ -1,0 +1,84 @@
+name: Zero-Touch MLOps & DevSecOps Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-test:
+    name: Code Quality & Model Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run flake8 linting
+        run: flake8 app tests
+
+      - name: Run pytest unit and latency tests
+        run: pytest -v --tb=short
+
+  build-and-scan:
+    name: Build & Security Scan
+    needs: quality-and-test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: docker build -t zero-touch-mlops:${{ github.sha }} .
+
+      - name: Scan Docker image with Trivy (HIGH & CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: "zero-touch-mlops:${{ github.sha }}"
+          format: "table"
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          severity: "HIGH,CRITICAL"
+
+  deploy:
+    name: Deploy to Render
+    needs: [quality-and-test, build-and-scan]
+    if: ${{ success() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::error::RENDER_DEPLOY_HOOK secret is missing. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+          http_status=$(curl -sS -o /tmp/render_response.txt -w "%{http_code}" -X POST "$RENDER_DEPLOY_HOOK")
+          echo "Render Deploy Hook HTTP status: $http_status"
+          cat /tmp/render_response.txt
+          echo ""
+
+          if [ "$http_status" -lt 200 ] || [ "$http_status" -ge 300 ]; then
+            echo "::error::Render deployment trigger failed with HTTP status $http_status"
+            exit 1
+          fi

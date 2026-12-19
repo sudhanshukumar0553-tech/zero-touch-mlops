@@ -1,0 +1,27 @@
+# Version control & CI/CD
+.git
+.gitignore
+.github
+
+# Python environments & caches
+.venv
+venv
+__pycache__
+*.py[cod]
+*.pyo
+.pytest_cache
+.mypy_cache
+.coverage
+htmlcov
+
+# Tests, linting & docs
+tests
+.flake8
+*.md
+
+# Local OS/editor files
+.DS_Store
+.vscode
+.idea
+.env
+.env.*

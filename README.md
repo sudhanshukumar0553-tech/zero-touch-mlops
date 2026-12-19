@@ -1,0 +1,219 @@
+# Zero-Touch MLOps Sentiment Analysis Service
+
+A production-ready, **100% free-tier** MLOps & DevSecOps reference project serving a fast, lightweight sentiment analysis model with **FastAPI**, **VADER**, **Docker**, **GitHub Actions**, **Trivy**, and **Render**.
+
+---
+
+## Architecture Overview
+
+```text
+  git push origin main
+          │
+          ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ GitHub Actions (.github/workflows/mlops-pipeline.yml)                   │
+│                                                                         │
+│  ┌──────────────────────────────┐    ┌───────────────────────────────┐  │
+│  │ Job 1: Code Quality & Tests  │───▶│ Job 2: Build & Security Scan  │  │
+│  │  • Python 3.11 + pip cache   │    │  • Multi-stage Docker build   │  │
+│  │  • flake8 lint check         │    │  • Trivy image CVE scan       │  │
+│  │  • pytest unit & latency (<2s)│   │    (fails on HIGH/CRITICAL)   │  │
+│  └──────────────────────────────┘    └──────────────┬────────────────┘  │
+│                                                     │ (only if 1 & 2    │
+│                                                     ▼  both pass)       │
+│                                      ┌───────────────────────────────┐  │
+│                                      │ Job 3: Deploy to Render       │  │
+│                                      │  • POST $RENDER_DEPLOY_HOOK   │  │
+│                                      └──────────────┬────────────────┘  │
+└─────────────────────────────────────────────────────┼───────────────────┘
+                                                      ▼
+                                       ┌─────────────────────────────────┐
+                                       │ Render Free Web Service (Docker)│
+                                       │  • 512 MB RAM / non-root user   │
+                                       │  • FastAPI + VADER (~40–55 MB)  │
+                                       │  • GET /, GET /health,          │
+                                       │    POST /predict                │
+                                       └─────────────────────────────────┘
+```
+
+### Engineering & Free-Tier Design Choices
+
+- **Why `vaderSentiment` (`vader-sentiment-3.3.2`)?**
+  - **Memory footprint**: Uses ~40–55 MB RSS total alongside FastAPI and Uvicorn, leaving ~90% headroom inside Render's 512 MB free-tier RAM limit.
+  - **Cold-start speed**: Loads its bundled lexicon offline in milliseconds (no external network downloads or multi-hundred-MB PyTorch weights on container spin-up).
+  - **Sub-millisecond inference**: Typical predictions complete in `< 1 ms`, well below the 2-second SLA enforced by automated tests.
+- **DevSecOps Container Hardening (`Dockerfile`)**:
+  - Multi-stage `python:3.11-slim` build isolates dependency installation into `/opt/venv`.
+  - Runs `apt-get upgrade` and updates packaging tools (`pip`, `setuptools`) in the runtime stage to eliminate known fixable CVEs before Trivy scans.
+  - Runs as an unprivileged non-root user (`appuser`, UID `10001`).
+  - Uses Python's standard library `urllib.request` in `HEALTHCHECK` (no `curl` package needed, shrinking image size and attack surface).
+  - Dynamically binds to `${PORT:-8000}` so the container runs identically locally on port `8000` and on Render's injected `$PORT`.
+
+---
+
+## Project Structure
+
+```text
+.
+├── .github/
+│   └── workflows/
+│       └── mlops-pipeline.yml   # Zero-Touch CI/CD & Trivy security gate
+├── app/
+│   ├── __init__.py
+│   ├── main.py                  # FastAPI endpoints & Pydantic schemas
+│   ├── model.py                 # VADER sentiment wrapper & latency timing
+│   └── static/
+│       └── index.html           # Interactive dark-mode frontend UI
+├── tests/
+│   ├── __init__.py
+│   └── test_api.py              # pytest unit, validation & latency tests
+├── .dockerignore
+├── .flake8
+├── .gitignore
+├── Dockerfile
+├── README.md
+├── requirements.txt             # Slim production dependencies
+└── requirements-dev.txt         # Linting and testing dependencies
+```
+
+---
+
+## API Endpoints
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | Serves the interactive HTML/CSS/JS sentiment UI |
+| `GET` | `/health` | Returns `status` (`"healthy"`), `model_version`, and `uptime_seconds` |
+| `POST` | `/predict` | Accepts `{"text": "..."}` and returns `sentiment`, `confidence`, `compound_score`, `scores`, `model_version`, and `latency_ms` |
+| `GET` | `/docs` | Interactive OpenAPI (Swagger) documentation |
+
+### Example `POST /predict` Request & Response
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Zero-Touch MLOps pipelines make deployments effortless!"}'
+```
+
+```json
+{
+  "text": "Zero-Touch MLOps pipelines make deployments effortless!",
+  "sentiment": "positive",
+  "confidence": 0.72,
+  "compound_score": 0.4404,
+  "scores": {
+    "positive": 0.367,
+    "neutral": 0.633,
+    "negative": 0.0
+  },
+  "model_version": "vader-sentiment-3.3.2",
+  "latency_ms": 0.312
+}
+```
+
+---
+
+## Running Locally
+
+### 1. Using a Python Virtual Environment
+
+```bash
+# Create and activate a virtual environment
+python3 -m venv .venv
+source .venv/bin/activate        # macOS / Linux
+# .venv\Scripts\activate         # Windows PowerShell
+
+# Install application + dev/test dependencies
+pip install --upgrade pip
+pip install -r requirements-dev.txt
+
+# Run linter and automated test suite
+flake8 app tests
+pytest -v
+
+# Start the FastAPI server
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Open [http://localhost:8000](http://localhost:8000) in your browser.
+
+### 2. Using Docker Locally
+
+```bash
+# Build the production image
+docker build -t zero-touch-mlops:local .
+
+# Run the container on port 8000
+docker run --rm -p 8000:8000 --name mlops-api zero-touch-mlops:local
+
+# Verify health and prediction endpoints
+curl http://localhost:8000/health
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Dockerized FastAPI inference is blazingly fast!"}'
+```
+
+---
+
+## Zero-Touch Deployment Setup (GitHub + Render Free Tier)
+
+Follow these steps once to enable fully automated **test -> security scan -> deploy** workflows whenever you push to `main`.
+
+### Step 1: Push Your Repository to GitHub
+
+```bash
+git init
+git add .
+git commit -m "Initial Zero-Touch MLOps service"
+git branch -M main
+git remote add origin https://github.com/<your-username>/<your-repo>.git
+git push -u origin main
+```
+
+### Step 2: Create a Free Docker Web Service on Render
+
+1. Sign in to [Render Dashboard](https://dashboard.render.com/) (free plan, no credit card required).
+2. Click **New +** -> **Web Service**.
+3. Connect your GitHub account and select your repository.
+4. Configure the service settings:
+   - **Name**: `zero-touch-mlops` (or any unique name)
+   - **Branch**: `main`
+   - **Language / Runtime**: **Docker** (Render auto-detects the `Dockerfile` in the repo root)
+   - **Instance Type**: **Free** (`512 MB` RAM, `0.1` CPU)
+   - **Health Check Path**: `/health`
+5. Click **Create Web Service** to finish the initial setup.
+
+### Step 3: Disable Render Auto-Deploy (Critical DevSecOps Gate)
+
+By default, Render deploys every push to `main` immediately—bypassing your CI tests and Trivy vulnerability scan. Disable that so **only** passing GitHub Actions pipelines trigger production deployments:
+
+1. Open your service in the **Render Dashboard**.
+2. Go to **Settings** -> **Build & Deploy**.
+3. Set **Auto-Deploy** to **No** and save changes.
+
+### Step 4: Copy the Render Deploy Hook URL
+
+1. While still in **Settings** -> **Build & Deploy**, scroll to **Deploy Hook**.
+2. Copy the generated webhook URL (it looks like `https://api.render.com/deploy/srv-xxxxxxxxxxxx?key=xxxxxxxxxxxx`).
+3. Treat this URL as a secret—anyone with it can trigger a deployment.
+
+### Step 5: Store `RENDER_DEPLOY_HOOK` in GitHub Secrets
+
+1. Open your GitHub repository -> **Settings** -> **Secrets and variables** -> **Actions**.
+2. Click **New repository secret**.
+3. Set **Name** to `RENDER_DEPLOY_HOOK`.
+4. Paste your Render Deploy Hook URL into **Secret** and click **Add secret**.
+
+### Step 6: Verify Zero-Touch CI/CD
+
+Make any commit to `main` and push:
+
+```bash
+git commit --allow-empty -m "Trigger Zero-Touch MLOps pipeline"
+git push origin main
+```
+
+In your repository's **Actions** tab, verify that:
+1. **Code Quality & Model Test** passes `flake8` and `pytest`.
+2. **Build & Security Scan** builds the Docker image and passes `aquasecurity/trivy-action` with zero fixable `HIGH`/`CRITICAL` vulnerabilities.
+3. **Deploy to Render** calls `$RENDER_DEPLOY_HOOK` and triggers a live Render rollout automatically.
