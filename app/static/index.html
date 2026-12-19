@@ -584,12 +584,14 @@
 
     .fallback-note {
       display: none;
-      font-size: 0.8rem;
-      padding: 8px 12px;
+      font-size: 0.82rem;
+      line-height: 1.45;
+      padding: 10px 14px;
       border-radius: 10px;
-      background: var(--neutral-bg);
-      border: 1px solid rgba(245, 158, 11, 0.3);
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(249, 115, 22, 0.45);
       color: var(--text-primary);
+      font-weight: 500;
     }
 
     .fallback-note.visible {
@@ -1331,8 +1333,9 @@
       agentModeBadge.textContent = isLive ? `LIVE LLM (${data.llm_model})` : "DEMO FALLBACK";
       totalLatencyValue.textContent = `${data.total_latency_ms.toFixed(2)} ms`;
 
-      if (data.fallback_reason) {
-        fallbackNote.textContent = data.fallback_reason;
+      if (data.fallback_reason || !isLive) {
+        const reason = data.fallback_reason || "Running smart local demo simulation.";
+        fallbackNote.textContent = `⚠️ Fallback reason: ${reason}`;
         fallbackNote.classList.add("visible");
       } else {
         fallbackNote.classList.remove("visible");

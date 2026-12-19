@@ -92,7 +92,7 @@ A production-ready, **100% free-tier** MLOps & DevSecOps reference project servi
 ### Optional Gemini Environment Variables
 
 - `GEMINI_API_KEY`: Optional server-side Gemini API key (or supply a session-only key in the UI via `X-Gemini-Api-Key`). Without a key, `/agent-analyze` automatically runs in `demo_fallback` mode.
-- `GEMINI_MODEL`: Gemini model identifier (defaults to `gemini-3.8-flash`).
+- `GEMINI_MODEL`: Optional primary Gemini model override. By default, the pipeline tries `gemini-3.5-flash-lite`, then falls back automatically to `gemini-3.8-flash`, then `gemini-2.5-flash`.
 
 ### Example `POST /predict` Request & Response
 

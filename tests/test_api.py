@@ -166,8 +166,109 @@ def test_agent_analyze_graceful_fallback_on_api_error(
 
     data = response.json()
     assert data["mode"] == "demo_fallback"
+    assert isinstance(data["fallback_reason"], str)
+    assert "Live Gemini failed" in data["fallback_reason"]
     assert len(data["agents"]) == 3
     assert data["baseline"]["sentiment"] == "positive"
+
+
+def test_agent_analyze_model_fallback_chain_to_2_5_flash(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pipeline should try gemini-3.5-flash-lite -> gemini-3.8-flash -> gemini-2.5-flash."""
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    attempted_models = []
+    responses = iter(
+        [
+            ContextEmotionSchema(
+                emotion="Satisfaction",
+                sarcasm_or_negation="None detected",
+                intent="Positive Feedback",
+                urgency="Low",
+                summary="User likes the MLOps workflow.",
+            ),
+            ReplyDrafterSchema(
+                tone="Warm",
+                draft_reply="Glad the workflow is fast and reliable for you.",
+            ),
+            CriticSafetySchema(
+                quality_score=9,
+                review_notes="Clear and polite.",
+                final_reply="Glad the workflow is fast and reliable for you!",
+            ),
+        ]
+    )
+
+    class FallbackModels:
+        def generate_content(self, **kwargs: object) -> object:
+            model = str(kwargs["model"])
+            attempted_models.append(model)
+            if model in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+                raise RuntimeError(f"404 NOT_FOUND: model {model} not available")
+            return SimpleNamespace(parsed=next(responses))
+
+    class FallbackClient:
+        def __init__(self, **kwargs: object) -> None:
+            self.models = FallbackModels()
+
+    monkeypatch.setattr(agents_module.genai, "Client", FallbackClient)
+
+    response = client.post(
+        "/agent-analyze",
+        json={"text": "FastAPI deployment was effortless!"},
+        headers={"X-Gemini-Api-Key": "valid-mock-key"},
+    )
+    assert response.status_code == 200
+
+    data = response.json()
+    assert data["mode"] == "live_llm"
+    assert data["llm_model"] == "gemini-2.5-flash"
+    assert data["fallback_reason"] is None
+    assert attempted_models[:2] == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+    assert attempted_models[2:] == ["gemini-2.5-flash", "gemini-2.5-flash", "gemini-2.5-flash"]
+
+
+def test_agent_analyze_parses_fenced_json_response(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Structured parser should accept markdown-fenced JSON when response.parsed is None."""
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    fenced_payloads = iter(
+        [
+            (
+                '```json\n{"emotion": "Joy", "sarcasm_or_negation": "None", '
+                '"intent": "Praise", "urgency": "Low", "summary": "Happy user."}\n```'
+            ),
+            '```json\n{"tone": "Warm", "draft_reply": "Thanks for the kind words!"}\n```',
+            (
+                '```json\n{"quality_score": 9, "review_notes": "Great tone.", '
+                '"final_reply": "Thank you for the kind words!"}\n```'
+            ),
+        ]
+    )
+
+    class FencedModels:
+        def generate_content(self, **kwargs: object) -> object:
+            return SimpleNamespace(parsed=None, text=next(fenced_payloads))
+
+    class FencedClient:
+        def __init__(self, **kwargs: object) -> None:
+            self.models = FencedModels()
+
+    monkeypatch.setattr(agents_module.genai, "Client", FencedClient)
+
+    response = client.post(
+        "/agent-analyze",
+        json={"text": "Awesome service!"},
+        headers={"X-Gemini-Api-Key": "valid-mock-key"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["mode"] == "live_llm"
+    assert data["llm_model"] == "gemini-3.5-flash-lite"
+    assert data["final_reply"] == "Thank you for the kind words!"
 
 
 def test_agent_analyze_live_llm_mode_with_mocked_gemini(

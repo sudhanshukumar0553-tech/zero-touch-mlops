@@ -4,17 +4,25 @@ from dataclasses import dataclass
 import json
 import os
 import re
+import socket
 import time
 from typing import Any, Dict, List, Literal, Optional, Tuple, Type
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
+import httpx
 from pydantic import BaseModel, Field
 
 from app.model import SentimentPrediction
 
 
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODEL_FALLBACKS: Tuple[str, ...] = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+)
+DEFAULT_GEMINI_MODEL = GEMINI_MODEL_FALLBACKS[0]
 GEMINI_TIMEOUT_MS = 15000
 
 HIGH_URGENCY_TERMS = {
@@ -114,9 +122,21 @@ class MultiAgentResult:
 
 
 def get_configured_gemini_model() -> str:
-    """Return the configured Gemini model name from GEMINI_MODEL env var."""
-    configured = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
+    """Return the primary configured Gemini model name from GEMINI_MODEL env var."""
+    configured = os.environ.get("GEMINI_MODEL", "").strip()
     return configured or DEFAULT_GEMINI_MODEL
+
+
+def get_gemini_model_candidates() -> List[str]:
+    """Return ordered deduplicated Gemini models to try for live inference."""
+    configured = os.environ.get("GEMINI_MODEL", "").strip()
+    candidates: List[str] = []
+    if configured:
+        candidates.append(configured)
+    for model_name in GEMINI_MODEL_FALLBACKS:
+        if model_name not in candidates:
+            candidates.append(model_name)
+    return candidates
 
 
 def resolve_gemini_api_key(header_api_key: Optional[str] = None) -> str:
@@ -127,7 +147,7 @@ def resolve_gemini_api_key(header_api_key: Optional[str] = None) -> str:
 
 
 class MultiAgentPipeline:
-    """Sequential 3-agent orchestration over Gemini with deterministic fallback."""
+    """Sequential 3-agent orchestration over Gemini with model fallback and rule fallback."""
 
     def analyze(
         self,
@@ -135,51 +155,157 @@ class MultiAgentPipeline:
         baseline: SentimentPrediction,
         header_api_key: Optional[str] = None,
     ) -> MultiAgentResult:
-        """Run VADER-grounded 3-agent pipeline using Gemini or rule-based fallback."""
-        model_name = get_configured_gemini_model()
+        """Run VADER-grounded 3-agent pipeline using Gemini models or rule-based fallback."""
+        candidates = get_gemini_model_candidates()
+        primary_model = candidates[0]
         api_key = resolve_gemini_api_key(header_api_key)
 
         if not api_key:
             return self._run_demo_fallback(
                 text=text,
                 baseline=baseline,
-                configured_model=model_name,
+                configured_model=primary_model,
                 reason="No Gemini API key provided; running smart rule-based simulation.",
             )
 
-        try:
-            return self._run_live_gemini(
-                text=text,
-                baseline=baseline,
-                api_key=api_key,
-                model_name=model_name,
-            )
-        except Exception as exc:  # noqa: BLE001 — guarantee graceful degradation
-            safe_reason = self._sanitize_error_reason(exc, api_key)
-            return self._run_demo_fallback(
-                text=text,
-                baseline=baseline,
-                configured_model=model_name,
-                reason=safe_reason,
-            )
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+        )
+
+        last_exc: Optional[Exception] = None
+        last_model: str = primary_model
+        failed_attempts: List[str] = []
+
+        for model_name in candidates:
+            last_model = model_name
+            try:
+                return self._run_live_gemini_for_model(
+                    client=client,
+                    text=text,
+                    baseline=baseline,
+                    model_name=model_name,
+                )
+            except Exception as exc:  # noqa: BLE001 — try next fallback model or degrade cleanly
+                last_exc = exc
+                short_err = self._extract_short_error(exc, api_key)
+                failed_attempts.append(f"{model_name}: {short_err}")
+                if self._should_abort_model_retries(exc):
+                    break
+
+        reason = self._format_fallback_reason(
+            last_exc=last_exc,
+            last_model=last_model,
+            failed_attempts=failed_attempts,
+            api_key=api_key,
+        )
+        return self._run_demo_fallback(
+            text=text,
+            baseline=baseline,
+            configured_model=primary_model,
+            reason=reason,
+        )
 
     @staticmethod
-    def _sanitize_error_reason(exc: Exception, api_key: str) -> str:
-        """Produce a safe fallback notice without leaking secrets or stack internals."""
-        message = str(exc)
-        if api_key and api_key in message:
-            message = message.replace(api_key, "[REDACTED]")
-        lowered = message.lower()
-        if "api_key" in lowered or "api key" in lowered or "401" in lowered or "403" in lowered:
-            return "Gemini API authentication failed; safely switched to demo fallback."
-        if "404" in lowered or "not found" in lowered:
-            return "Configured Gemini model unavailable; safely switched to demo fallback."
-        if "429" in lowered or "quota" in lowered or "resource_exhausted" in lowered:
-            return "Gemini API quota exceeded; safely switched to demo fallback."
-        return "Live Gemini request unavailable; safely switched to demo fallback."
+    def _redact_secret(message: str, api_key: str) -> str:
+        """Remove any occurrence of API key or query key parameters from text."""
+        sanitized = message
+        if api_key:
+            sanitized = sanitized.replace(api_key, "[REDACTED]")
+        sanitized = re.sub(r"([?&]key=)[^&\s'\"]+", r"\1[REDACTED]", sanitized)
+        sanitized = re.sub(r"AIza[0-9A-Za-z\-_]{10,}", "[REDACTED]", sanitized)
+        return sanitized
+
+    @classmethod
+    def _extract_short_error(cls, exc: Exception, api_key: str) -> str:
+        """Extract a concise, secret-free summary of an SDK or transport exception."""
+        if isinstance(exc, (httpx.ConnectError, socket.gaierror)):
+            return "Network/DNS unreachable"
+        if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+            return "Request timed out"
+
+        code = getattr(exc, "code", None)
+        status = getattr(exc, "status", None)
+        raw_message = getattr(exc, "message", None) or str(exc)
+        cleaned = cls._redact_secret(" ".join(str(raw_message).split()), api_key)
+
+        if code or status:
+            prefix = " ".join(str(part) for part in (code, status) if part)
+            detail = cleaned[:90].rstrip()
+            if detail and detail not in prefix:
+                return f"{prefix} ({detail})"
+            return prefix
+
+        return (cleaned[:95] or exc.__class__.__name__).rstrip()
+
+    @classmethod
+    def _should_abort_model_retries(cls, exc: Exception) -> bool:
+        """Return True when retrying other models cannot succeed (network/auth)."""
+        network_or_timeout = (
+            httpx.ConnectError,
+            httpx.TimeoutException,
+            socket.gaierror,
+            TimeoutError,
+        )
+        if isinstance(exc, network_or_timeout):
+            return True
+        if isinstance(exc, genai_errors.APIError):
+            code = getattr(exc, "code", None)
+            msg = (getattr(exc, "message", None) or str(exc)).lower()
+            if code == 401 or "api_key_invalid" in msg or "api key not valid" in msg:
+                return True
+        msg_lower = str(exc).lower()
+        return any(
+            marker in msg_lower
+            for marker in ("api key not valid", "api_key_invalid", "nodename nor servname")
+        )
+
+    @classmethod
+    def _format_fallback_reason(
+        cls,
+        last_exc: Optional[Exception],
+        last_model: str,
+        failed_attempts: List[str],
+        api_key: str,
+    ) -> str:
+        """Build a short safe diagnostic banner reason for demo_fallback mode."""
+        if last_exc is None:
+            return "Live Gemini unavailable; switched to demo fallback."
+
+        if isinstance(last_exc, (httpx.ConnectError, socket.gaierror)) or (
+            "nodename nor servname" in str(last_exc).lower()
+            or "operation not permitted" in str(last_exc).lower()
+        ):
+            return (
+                "Network/DNS blocked reaching Gemini API (host/sandbox network restricted). "
+                "Switched to demo fallback."
+            )
+
+        if isinstance(last_exc, (httpx.TimeoutException, TimeoutError)):
+            return f"Gemini API timed out on {last_model}. Switched to demo fallback."
+
+        summary = "; ".join(failed_attempts[-3:])
+        summary = cls._redact_secret(summary, api_key)
+        if len(summary) > 190:
+            summary = summary[:187].rstrip() + "..."
+        return f"Live Gemini failed ({summary}). Switched to demo fallback."
 
     @staticmethod
+    def _strip_json_fences(raw_text: str) -> str:
+        """Strip optional markdown code fences around JSON output."""
+        text = raw_text.strip()
+        if text.startswith("```"):
+            lines = text.splitlines()
+            if lines and lines[0].startswith("```"):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            text = "\n".join(lines).strip()
+        return text
+
+    @classmethod
     def _call_structured_gemini(
+        cls,
         client: genai.Client,
         model_name: str,
         system_instruction: str,
@@ -200,24 +326,22 @@ class MultiAgentPipeline:
         parsed = getattr(response, "parsed", None)
         if isinstance(parsed, schema):
             return parsed
-        raw_text = (getattr(response, "text", None) or "").strip()
-        if not raw_text:
-            raise ValueError("Empty structured response returned by Gemini.")
-        return schema.model_validate(json.loads(raw_text))
 
-    def _run_live_gemini(
+        raw_text = getattr(response, "text", None) or ""
+        cleaned_json = cls._strip_json_fences(raw_text)
+        if not cleaned_json:
+            raise ValueError("Empty structured response returned by Gemini.")
+        return schema.model_validate_json(cleaned_json)
+
+    def _run_live_gemini_for_model(
         self,
+        client: genai.Client,
         text: str,
         baseline: SentimentPrediction,
-        api_key: str,
         model_name: str,
     ) -> MultiAgentResult:
-        """Execute all 3 agents sequentially against the live Gemini API."""
+        """Execute all 3 agents sequentially against a specific Gemini model."""
         pipeline_start = time.perf_counter()
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
-        )
 
         # Agent 1: Context & Emotion Agent
         t1 = time.perf_counter()
@@ -388,7 +512,7 @@ class MultiAgentPipeline:
 
         return MultiAgentResult(
             mode="demo_fallback",
-            llm_model=f"demo-simulator ({configured_model} offline)",
+            llm_model=f"demo-simulator ({configured_model} fallback)",
             fallback_reason=reason,
             emotion=analysis["emotion"],
             sarcasm_or_negation=analysis["sarcasm_or_negation"],
