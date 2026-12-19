@@ -224,3 +224,11 @@ In your repository's **Actions** tab, verify that:
 1. **Code Quality & Model Test** passes `flake8` and `pytest`.
 2. **Build & Security Scan** builds the Docker image and passes `aquasecurity/trivy-action` with zero fixable `HIGH`/`CRITICAL` vulnerabilities.
 3. **Deploy to Render** calls `$RENDER_DEPLOY_HOOK` and triggers a live Render rollout automatically.
+
+---
+
+## Live Deployment Note
+
+- **Zero-Touch Rollouts**: Every push to `main` runs `flake8`, `pytest`, Docker image build, and Trivy `HIGH`/`CRITICAL` scanning before triggering the Render Deploy Hook.
+- **Render Environment Variables (Optional)**: Add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) under Render **Environment** to enable server-side live LLM responses, or enter a session key directly in the UI's **API Key Settings** drawer. Without a key, `/agent-analyze` runs safely in `demo_fallback` mode.
+- **Free-Tier Cold Starts**: Render free instances spin down after inactivity; the first request after sleep may take ~30–50 seconds while the container wakes, after which VADER inference responds in milliseconds (`GET /health` verifies readiness).
