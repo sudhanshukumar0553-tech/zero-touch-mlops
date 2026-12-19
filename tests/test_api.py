@@ -1,11 +1,14 @@
-"""Unit and latency integration tests for the Sentiment Analysis FastAPI service."""
+"""Unit and latency integration tests for the Sentiment & Multi-Agent FastAPI service."""
 
 import time
+from types import SimpleNamespace
 from typing import Iterator
 
 from fastapi.testclient import TestClient
 import pytest
 
+from app import agents as agents_module
+from app.agents import ContextEmotionSchema, CriticSafetySchema, ReplyDrafterSchema
 from app.main import app
 
 
@@ -21,12 +24,13 @@ def client() -> Iterator[TestClient]:
 
 
 def test_root_serves_frontend_html(client: TestClient) -> None:
-    """GET / should return 200 OK with HTML frontend content."""
+    """GET / should return 200 OK with upgraded interactive HTML frontend."""
     response = client.get("/")
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "Zero-Touch MLOps" in response.text
     assert "/predict" in response.text
+    assert "/agent-analyze" in response.text
 
 
 def test_health_endpoint_returns_healthy(client: TestClient) -> None:
@@ -40,6 +44,8 @@ def test_health_endpoint_returns_healthy(client: TestClient) -> None:
     assert len(data["model_version"]) > 0
     assert isinstance(data["uptime_seconds"], (int, float))
     assert data["uptime_seconds"] >= 0.0
+    assert data["gemini_model"]
+    assert isinstance(data["gemini_configured"], bool)
 
 
 @pytest.mark.parametrize(
@@ -96,4 +102,130 @@ def test_predict_latency_under_two_seconds(client: TestClient) -> None:
 def test_predict_rejects_empty_or_whitespace_text(client: TestClient, bad_text: str) -> None:
     """POST /predict should return 422 validation error for blank inputs."""
     response = client.post("/predict", json={"text": bad_text})
+    assert response.status_code == 422
+
+
+def test_agent_analyze_demo_fallback_mode(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """POST /agent-analyze should return 200 in demo_fallback mode when no API key is set."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    text = "Urgent! Production API crashed with an OOM error and customers are blocked."
+
+    response = client.post("/agent-analyze", json={"text": text})
+    assert response.status_code == 200
+
+    data = response.json()
+    assert data["text"] == text
+    assert data["mode"] == "demo_fallback"
+    assert data["baseline"]["sentiment"] == "negative"
+    assert data["urgency"] == "High"
+    assert 1 <= data["quality_score"] <= 10
+    assert isinstance(data["final_reply"], str) and len(data["final_reply"]) > 0
+    assert data["total_latency_ms"] >= 0.0
+
+    agents = data["agents"]
+    assert len(agents) == 3
+    assert [agent["step"] for agent in agents] == [1, 2, 3]
+    assert [agent["name"] for agent in agents] == [
+        "Context & Emotion Agent",
+        "Reply Drafter Agent",
+        "Critic & Safety Agent",
+    ]
+    for agent in agents:
+        assert agent["status"] == "simulated"
+        assert isinstance(agent["output"], str) and len(agent["output"]) > 0
+        assert agent["latency_ms"] >= 0.0
+
+
+def test_agent_analyze_graceful_fallback_on_api_error(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Invalid key or upstream Gemini errors must fall back cleanly with 200 and no secret leak."""
+    secret_key = "fake-secret-key-xyz"
+
+    class FailingModels:
+        def generate_content(self, **kwargs: object) -> object:
+            raise RuntimeError(f"401 API key invalid: {secret_key}")
+
+    class FailingClient:
+        def __init__(self, **kwargs: object) -> None:
+            self.models = FailingModels()
+
+    monkeypatch.setattr(agents_module.genai, "Client", FailingClient)
+
+    response = client.post(
+        "/agent-analyze",
+        json={"text": "Deployment was not bad at all, actually smooth!"},
+        headers={"X-Gemini-Api-Key": secret_key},
+    )
+    assert response.status_code == 200
+    assert secret_key not in response.text
+
+    data = response.json()
+    assert data["mode"] == "demo_fallback"
+    assert len(data["agents"]) == 3
+    assert data["baseline"]["sentiment"] == "positive"
+
+
+def test_agent_analyze_live_llm_mode_with_mocked_gemini(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """POST /agent-analyze should return live_llm mode and completed traces when Gemini succeeds."""
+    responses = iter(
+        [
+            ContextEmotionSchema(
+                emotion="Enthusiasm",
+                sarcasm_or_negation="None detected",
+                intent="Positive Feedback",
+                urgency="Low",
+                summary="User is pleased with deployment automation.",
+            ),
+            ReplyDrafterSchema(
+                tone="Warm & Appreciative",
+                draft_reply="Thanks for sharing! Glad the pipeline worked smoothly.",
+            ),
+            CriticSafetySchema(
+                quality_score=10,
+                review_notes="Polite, concise, and clear.",
+                final_reply="Thank you for sharing! We are glad the pipeline worked smoothly.",
+            ),
+        ]
+    )
+
+    class FakeModels:
+        def generate_content(self, **kwargs: object) -> object:
+            return SimpleNamespace(parsed=next(responses))
+
+    class FakeClient:
+        def __init__(self, **kwargs: object) -> None:
+            self.models = FakeModels()
+
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setattr(agents_module.genai, "Client", FakeClient)
+
+    response = client.post(
+        "/agent-analyze",
+        json={"text": "Zero-Touch MLOps is awesome!"},
+        headers={"X-Gemini-Api-Key": "valid-mock-key"},
+    )
+    assert response.status_code == 200
+
+    data = response.json()
+    assert data["mode"] == "live_llm"
+    assert data["llm_model"] == "gemini-3.8-flash"
+    assert data["quality_score"] == 10
+    assert data["urgency"] == "Low"
+    assert data["emotion"] == "Enthusiasm"
+    assert data["final_reply"] == "Thank you for sharing! We are glad the pipeline worked smoothly."
+    assert len(data["agents"]) == 3
+    assert all(agent["status"] == "completed" for agent in data["agents"])
+
+
+def test_agent_analyze_rejects_blank_text(client: TestClient) -> None:
+    """POST /agent-analyze should reject blank inputs with HTTP 422."""
+    response = client.post("/agent-analyze", json={"text": "   "})
     assert response.status_code == 422

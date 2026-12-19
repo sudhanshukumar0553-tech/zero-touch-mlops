@@ -1,26 +1,71 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zero-Touch MLOps | Sentiment Intelligence</title>
+  <title>Zero-Touch MLOps | Sentiment &amp; Multi-Agent AI</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("ztm_theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
     :root {
       --bg: #070b14;
-      --bg-accent: #0f172a;
-      --surface: rgba(15, 23, 42, 0.85);
-      --surface-border: rgba(148, 163, 184, 0.16);
+      --bg-glow-1: rgba(56, 189, 248, 0.14);
+      --bg-glow-2: rgba(16, 185, 129, 0.1);
+      --surface: rgba(15, 23, 42, 0.88);
+      --surface-elevated: rgba(10, 16, 30, 0.78);
+      --surface-hover: rgba(30, 41, 59, 0.65);
+      --surface-border: rgba(148, 163, 184, 0.18);
       --text-primary: #f8fafc;
       --text-secondary: #94a3b8;
+      --title-start: #f8fafc;
+      --title-end: #38bdf8;
       --accent: #38bdf8;
-      --accent-hover: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --accent-border: rgba(56, 189, 248, 0.3);
+      --accent-text: #bae6fd;
+      --btn-text: #04111d;
       --positive: #10b981;
       --positive-bg: rgba(16, 185, 129, 0.14);
       --negative: #f43f5e;
       --negative-bg: rgba(244, 63, 94, 0.14);
       --neutral: #f59e0b;
       --neutral-bg: rgba(245, 158, 11, 0.14);
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
       --radius: 16px;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg-glow-1: rgba(14, 165, 233, 0.14);
+      --bg-glow-2: rgba(16, 185, 129, 0.1);
+      --surface: rgba(255, 255, 255, 0.92);
+      --surface-elevated: rgba(248, 250, 252, 0.95);
+      --surface-hover: rgba(226, 232, 240, 0.7);
+      --surface-border: rgba(15, 23, 42, 0.12);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --title-start: #0f172a;
+      --title-end: #0284c7;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+      --accent-border: rgba(2, 132, 199, 0.28);
+      --accent-text: #0369a1;
+      --btn-text: #ffffff;
+      --positive: #059669;
+      --positive-bg: rgba(5, 150, 105, 0.12);
+      --negative: #e11d48;
+      --negative-bg: rgba(225, 29, 72, 0.12);
+      --neutral: #d97706;
+      --neutral-bg: rgba(217, 119, 6, 0.12);
+      --shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
     }
 
     * {
@@ -32,20 +77,20 @@
     body {
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background:
-        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.14), transparent 40%),
-        radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.1), transparent 35%),
+        radial-gradient(circle at 12% 12%, var(--bg-glow-1), transparent 40%),
+        radial-gradient(circle at 88% 18%, var(--bg-glow-2), transparent 36%),
         var(--bg);
       color: var(--text-primary);
       min-height: 100vh;
-      display: flex;
-      justify-content: center;
-      padding: 32px 16px;
+      padding: 28px 18px 40px;
       line-height: 1.5;
+      transition: background-color 0.25s ease, color 0.25s ease;
     }
 
-    .container {
+    .app-shell {
       width: 100%;
-      max-width: 780px;
+      max-width: 1180px;
+      margin: 0 auto;
       display: flex;
       flex-direction: column;
       gap: 20px;
@@ -56,48 +101,54 @@
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
-      padding: 4px 2px;
-    }
-
-    .brand {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+      gap: 14px;
     }
 
     .brand h1 {
-      font-size: 1.6rem;
-      font-weight: 700;
+      font-size: 1.65rem;
+      font-weight: 800;
       letter-spacing: -0.02em;
-      background: linear-gradient(135deg, #f8fafc 20%, #38bdf8 100%);
+      background: linear-gradient(135deg, var(--title-start) 20%, var(--title-end) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
 
     .brand p {
       color: var(--text-secondary);
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
 
-    .status-strip {
+    .header-controls {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
     }
 
-    .pill {
+    .pill,
+    .icon-btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
+      gap: 7px;
+      padding: 7px 12px;
       border-radius: 999px;
       background: var(--surface);
       border: 1px solid var(--surface-border);
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       color: var(--text-secondary);
       font-weight: 500;
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .icon-btn {
+      cursor: pointer;
+      color: var(--text-primary);
+      font-family: inherit;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent-border);
     }
 
     .dot {
@@ -105,6 +156,7 @@
       height: 8px;
       border-radius: 50%;
       background: var(--neutral);
+      flex-shrink: 0;
     }
 
     .dot.healthy {
@@ -116,26 +168,157 @@
       background: var(--negative);
     }
 
+    /* Collapsible API Key Drawer */
+    .drawer {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    .drawer.open {
+      display: block;
+    }
+
+    .drawer-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .drawer-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+    }
+
+    .drawer-sub {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .api-form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .input-field {
+      flex: 1 1 260px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.88rem;
+      outline: none;
+    }
+
+    .input-field:focus {
+      border-color: var(--accent);
+    }
+
+    .ghost-btn {
+      background: var(--surface-elevated);
+      border: 1px solid var(--surface-border);
+      color: var(--text-primary);
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .ghost-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent-border);
+    }
+
+    /* Main Workspace + History Grid */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .main-column {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
     .card {
       background: var(--surface);
       border: 1px solid var(--surface-border);
       border-radius: var(--radius);
-      padding: 24px;
+      padding: 22px;
       backdrop-filter: blur(12px);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      box-shadow: var(--shadow);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    /* Mode Switch */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--surface-border);
+      border-radius: 12px;
+      padding: 5px;
+      margin-bottom: 16px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .mode-btn small {
+      font-size: 0.72rem;
+      font-weight: 400;
+      opacity: 0.85;
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28);
     }
 
     .label-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     label {
       font-size: 0.9rem;
       font-weight: 600;
-      color: var(--text-primary);
     }
 
     .char-count {
@@ -146,17 +329,17 @@
 
     textarea {
       width: 100%;
-      min-height: 128px;
+      min-height: 118px;
       resize: vertical;
-      background: rgba(7, 11, 20, 0.85);
+      background: var(--surface-elevated);
       border: 1px solid var(--surface-border);
       border-radius: 12px;
-      padding: 14px 16px;
+      padding: 13px 15px;
       color: var(--text-primary);
       font-family: inherit;
-      font-size: 0.98rem;
+      font-size: 0.95rem;
       outline: none;
-      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.25s ease;
     }
 
     textarea:focus {
@@ -175,30 +358,32 @@
     .samples-title {
       font-size: 0.78rem;
       color: var(--text-secondary);
-      margin-right: 4px;
     }
 
     .sample-btn {
-      background: rgba(56, 189, 248, 0.08);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      color: #bae6fd;
-      padding: 5px 10px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-text);
+      padding: 5px 11px;
       border-radius: 999px;
       font-size: 0.76rem;
+      font-weight: 500;
       cursor: pointer;
-      transition: background 0.15s ease, transform 0.1s ease;
+      font-family: inherit;
+      transition: transform 0.1s ease, opacity 0.15s ease;
     }
 
     .sample-btn:hover {
-      background: rgba(56, 189, 248, 0.18);
       transform: translateY(-1px);
+      opacity: 0.9;
     }
 
     .actions {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      margin-top: 18px;
+      margin-top: 16px;
       gap: 12px;
     }
 
@@ -209,19 +394,20 @@
 
     .primary-btn {
       background: linear-gradient(135deg, #38bdf8, #0284c7);
-      color: #04111d;
+      color: #ffffff;
       border: none;
       border-radius: 10px;
       padding: 11px 22px;
       font-size: 0.92rem;
       font-weight: 700;
       cursor: pointer;
+      font-family: inherit;
       transition: transform 0.12s ease, opacity 0.15s ease;
     }
 
     .primary-btn:hover:not(:disabled) {
       transform: translateY(-1px);
-      opacity: 0.95;
+      opacity: 0.94;
     }
 
     .primary-btn:disabled {
@@ -236,14 +422,16 @@
       border-radius: 10px;
       background: var(--negative-bg);
       border: 1px solid rgba(244, 63, 94, 0.35);
-      color: #fecdd3;
-      font-size: 0.88rem;
+      color: var(--negative);
+      font-size: 0.86rem;
+      font-weight: 500;
     }
 
+    /* Results & Metrics */
     .result-card {
       display: none;
       flex-direction: column;
-      gap: 18px;
+      gap: 16px;
     }
 
     .result-card.visible {
@@ -255,17 +443,17 @@
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
     .sentiment-badge {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 8px 16px;
+      padding: 7px 15px;
       border-radius: 999px;
       font-weight: 700;
-      font-size: 1rem;
+      font-size: 0.95rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
@@ -290,45 +478,44 @@
 
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
     }
 
     .metric-box {
-      background: rgba(7, 11, 20, 0.65);
+      background: var(--surface-elevated);
       border: 1px solid var(--surface-border);
       border-radius: 12px;
-      padding: 14px;
+      padding: 12px 14px;
     }
 
     .metric-label {
-      font-size: 0.76rem;
+      font-size: 0.72rem;
       color: var(--text-secondary);
       text-transform: uppercase;
       letter-spacing: 0.05em;
+      font-weight: 600;
     }
 
     .metric-value {
       margin-top: 4px;
-      font-size: 1.2rem;
+      font-size: 1.15rem;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
-      color: var(--text-primary);
     }
 
     .bar-track {
-      height: 8px;
+      height: 7px;
       width: 100%;
       border-radius: 999px;
-      background: rgba(148, 163, 184, 0.16);
+      background: rgba(148, 163, 184, 0.2);
       overflow: hidden;
-      margin-top: 8px;
+      margin-top: 7px;
     }
 
     .bar-fill {
       height: 100%;
       border-radius: 999px;
-      background: var(--accent);
       transition: width 0.3s ease;
     }
 
@@ -339,22 +526,311 @@
     }
 
     .breakdown-item {
-      background: rgba(7, 11, 20, 0.5);
+      background: var(--surface-elevated);
       border: 1px solid var(--surface-border);
       border-radius: 10px;
-      padding: 10px 12px;
+      padding: 9px 12px;
       font-size: 0.84rem;
     }
 
     .breakdown-item span {
       display: block;
       color: var(--text-secondary);
-      font-size: 0.75rem;
+      font-size: 0.74rem;
     }
 
-    .breakdown-item strong {
+    /* Multi-Agent Trace Panel */
+    .agent-panel {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .agent-panel.visible {
+      display: flex;
+    }
+
+    .agent-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .mode-badge.live {
+      color: var(--positive);
+      background: var(--positive-bg);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .mode-badge.fallback {
+      color: var(--neutral);
+      background: var(--neutral-bg);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .fallback-note {
+      display: none;
+      font-size: 0.8rem;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--neutral-bg);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: var(--text-primary);
+    }
+
+    .fallback-note.visible {
+      display: block;
+    }
+
+    .insights-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+    }
+
+    .trace-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .agent-step {
+      background: var(--surface-elevated);
+      border: 1px solid var(--surface-border);
+      border-radius: 12px;
+      padding: 13px 15px;
+      opacity: 0.45;
+      transform: translateY(4px);
+      transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .agent-step.running {
+      opacity: 1;
+      transform: translateY(0);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+    }
+
+    .agent-step.done {
+      opacity: 1;
+      transform: translateY(0);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .agent-step-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .agent-step-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .agent-step.done .step-num {
+      background: var(--positive-bg);
+      color: var(--positive);
+    }
+
+    .step-badges {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .mini-badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      color: var(--text-secondary);
       font-variant-numeric: tabular-nums;
-      font-size: 1rem;
+    }
+
+    .agent-step-body {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+    }
+
+    .reply-box {
+      background: var(--surface-elevated);
+      border: 1px solid var(--accent-border);
+      border-radius: 12px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .reply-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .reply-text {
+      font-size: 0.93rem;
+      color: var(--text-primary);
+      line-height: 1.55;
+    }
+
+    /* Recent Analysis History Sidebar */
+    .history-card {
+      position: sticky;
+      top: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .history-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .history-head h2 {
+      font-size: 0.98rem;
+      font-weight: 700;
+    }
+
+    .summary-counters {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .counter-box {
+      background: var(--surface-elevated);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+    }
+
+    .counter-box span {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    .counter-box strong {
+      font-size: 1.05rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .counter-box.pos strong { color: var(--positive); }
+    .counter-box.neu strong { color: var(--neutral); }
+    .counter-box.neg strong { color: var(--negative); }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .history-empty {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+      text-align: center;
+      padding: 22px 10px;
+      border: 1px dashed var(--surface-border);
+      border-radius: 10px;
+    }
+
+    .history-item {
+      width: 100%;
+      text-align: left;
+      background: var(--surface-elevated);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      color: var(--text-primary);
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .history-item:hover {
+      border-color: var(--accent-border);
+      background: var(--surface-hover);
+    }
+
+    .history-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+    }
+
+    .history-tag {
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .history-tag.positive { color: var(--positive); }
+    .history-tag.negative { color: var(--negative); }
+    .history-tag.neutral { color: var(--neutral); }
+
+    .history-snippet {
+      font-size: 0.82rem;
+      color: var(--text-primary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .history-meta {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
     }
 
     footer {
@@ -373,7 +849,17 @@
       text-decoration: underline;
     }
 
+    @media (max-width: 920px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+      .history-card {
+        position: static;
+      }
+    }
+
     @media (max-width: 560px) {
+      .mode-switch,
       .breakdown {
         grid-template-columns: 1fr;
       }
@@ -385,109 +871,312 @@
   </style>
 </head>
 <body>
-  <main class="container">
+  <div class="app-shell">
     <header>
       <div class="brand">
         <h1>Zero-Touch MLOps</h1>
-        <p>Lightweight FastAPI + VADER Sentiment Inference Engine</p>
+        <p>FastAPI + VADER ML &amp; 3-Agent Gemini AI Pipeline</p>
       </div>
-      <div class="status-strip">
+
+      <div class="header-controls">
         <div class="pill">
           <span id="healthDot" class="dot"></span>
           <span id="healthText">Checking API...</span>
         </div>
         <div class="pill">
-          Model: <strong id="headerModelVersion">loading...</strong>
+          ML: <strong id="headerModelVersion">loading...</strong>
         </div>
+        <button id="apiSettingsBtn" type="button" class="icon-btn" aria-expanded="false">
+          <span id="apiKeyDot" class="dot"></span>
+          <span>API Key Settings</span>
+        </button>
+        <button id="themeToggleBtn" type="button" class="icon-btn" aria-label="Toggle color theme">
+          <span id="themeIcon">☀️</span>
+          <span id="themeLabel">Light</span>
+        </button>
       </div>
     </header>
 
-    <section class="card">
-      <form id="predictForm">
-        <div class="label-row">
-          <label for="inputText">Enter text for sentiment analysis</label>
-          <span id="charCount" class="char-count">0 / 5000</span>
-        </div>
-        <textarea
-          id="inputText"
-          maxlength="5000"
-          placeholder="Type a product review, customer feedback, or social post..."
-          required
-        ></textarea>
-
-        <div class="samples">
-          <span class="samples-title">Try sample:</span>
-          <button type="button" class="sample-btn" data-text="Our zero-touch CI/CD pipeline shipped the ML model in seconds — absolutely seamless!">Positive</button>
-          <button type="button" class="sample-btn" data-text="The container crashed with an OOM error and the latency was terrible.">Negative</button>
-          <button type="button" class="sample-btn" data-text="The service listens on port 8000 and serves HTTP traffic.">Neutral</button>
-          <button type="button" class="sample-btn" data-text="Not bad at all, deployment was surprisingly smooth!">Negation</button>
-        </div>
-
-        <div class="actions">
-          <span class="hint">Tip: Press Ctrl+Enter (or Cmd+Enter) to analyze</span>
-          <button id="submitBtn" type="submit" class="primary-btn">Analyze Sentiment</button>
-        </div>
-
-        <div id="errorBanner" class="error-banner" role="alert"></div>
-      </form>
-    </section>
-
-    <section id="resultCard" class="card result-card" aria-live="polite">
-      <div class="result-header">
+    <!-- Collapsible API Key Settings Drawer -->
+    <section id="apiDrawer" class="drawer" aria-label="Gemini API Key Settings">
+      <div class="drawer-head">
         <div>
-          <div class="metric-label">Predicted Sentiment</div>
-          <div id="sentimentBadge" class="sentiment-badge neutral" style="margin-top: 6px;">NEUTRAL</div>
-        </div>
-        <div class="pill">
-          Model Version: <strong id="resultModelVersion">—</strong>
-        </div>
-      </div>
-
-      <div class="metrics-grid">
-        <div class="metric-box">
-          <div class="metric-label">Confidence Score</div>
-          <div id="confidenceValue" class="metric-value">0%</div>
-          <div class="bar-track">
-            <div id="confidenceBar" class="bar-fill" style="width: 0%;"></div>
+          <div class="drawer-title">Optional Gemini API Key (Browser Session Only)</div>
+          <div class="drawer-sub">
+            Stored strictly in <code>sessionStorage</code> for this tab. Leave blank to use server env or smart Demo Fallback.
           </div>
         </div>
-        <div class="metric-box">
-          <div class="metric-label">Inference Latency</div>
-          <div id="latencyValue" class="metric-value">0 ms</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Compound Polarity</div>
-          <div id="compoundValue" class="metric-value">0.0000</div>
-        </div>
+        <span id="apiKeyStatusPill" class="pill">Status: Demo / Server Default</span>
       </div>
-
-      <div class="breakdown">
-        <div class="breakdown-item">
-          <span>Positive Share</span>
-          <strong id="posScore">0%</strong>
-        </div>
-        <div class="breakdown-item">
-          <span>Neutral Share</span>
-          <strong id="neuScore">0%</strong>
-        </div>
-        <div class="breakdown-item">
-          <span>Negative Share</span>
-          <strong id="negScore">0%</strong>
-        </div>
+      <div class="api-form-row">
+        <input
+          id="apiKeyInput"
+          type="password"
+          class="input-field"
+          placeholder="Paste Gemini API key (optional, e.g. AIza...)"
+          autocomplete="off"
+        />
+        <button id="toggleKeyVisBtn" type="button" class="ghost-btn">Show</button>
+        <button id="saveKeyBtn" type="button" class="ghost-btn">Save to Session</button>
+        <button id="clearKeyBtn" type="button" class="ghost-btn">Clear</button>
       </div>
     </section>
 
+    <div class="workspace-grid">
+      <main class="main-column">
+        <section class="card">
+          <div class="mode-switch" role="tablist" aria-label="Analysis mode">
+            <button
+              id="modeFastBtn"
+              type="button"
+              class="mode-btn active"
+              role="tab"
+              aria-selected="true"
+              data-mode="fast"
+            >
+              <span>Fast ML Mode (VADER)</span>
+              <small>POST /predict · Sub-millisecond baseline</small>
+            </button>
+            <button
+              id="modeAgentBtn"
+              type="button"
+              class="mode-btn"
+              role="tab"
+              aria-selected="false"
+              data-mode="agent"
+            >
+              <span>Multi-Agent LLM Mode</span>
+              <small>POST /agent-analyze · VADER + 3 Agents</small>
+            </button>
+          </div>
+
+          <form id="predictForm">
+            <div class="label-row">
+              <label for="inputText">Enter text for analysis</label>
+              <span id="charCount" class="char-count">0 / 5000</span>
+            </div>
+            <textarea
+              id="inputText"
+              maxlength="5000"
+              placeholder="Type customer feedback, an outage report, or a review..."
+              required
+            ></textarea>
+
+            <div class="samples">
+              <span class="samples-title">Try sample:</span>
+              <button type="button" class="sample-btn" data-text="Our zero-touch CI/CD pipeline shipped the ML model in seconds — absolutely seamless!">Positive</button>
+              <button type="button" class="sample-btn" data-text="Urgent! Production API crashed with an OOM error and customers are blocked.">Urgent Bug</button>
+              <button type="button" class="sample-btn" data-text="The service listens on port 8000 and serves HTTP traffic.">Neutral</button>
+              <button type="button" class="sample-btn" data-text="Not bad at all, deployment was surprisingly smooth!">Negation</button>
+            </div>
+
+            <div class="actions">
+              <span class="hint">Tip: Press Ctrl+Enter (or Cmd+Enter) to analyze</span>
+              <button id="submitBtn" type="submit" class="primary-btn">Analyze with Fast ML</button>
+            </div>
+
+            <div id="errorBanner" class="error-banner" role="alert"></div>
+          </form>
+        </section>
+
+        <!-- Baseline VADER Result Card -->
+        <section id="resultCard" class="card result-card" aria-live="polite">
+          <div class="result-header">
+            <div>
+              <div class="metric-label">Baseline VADER Sentiment</div>
+              <div id="sentimentBadge" class="sentiment-badge neutral" style="margin-top: 6px;">NEUTRAL</div>
+            </div>
+            <div class="pill">
+              Model Version: <strong id="resultModelVersion">—</strong>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <div class="metric-label">Confidence Score</div>
+              <div id="confidenceValue" class="metric-value">0%</div>
+              <div class="bar-track">
+                <div id="confidenceBar" class="bar-fill" style="width: 0%;"></div>
+              </div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">ML Inference Latency</div>
+              <div id="latencyValue" class="metric-value">0 ms</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Compound Polarity</div>
+              <div id="compoundValue" class="metric-value">0.0000</div>
+            </div>
+          </div>
+
+          <div class="breakdown">
+            <div class="breakdown-item">
+              <span>Positive Share</span>
+              <strong id="posScore">0%</strong>
+            </div>
+            <div class="breakdown-item">
+              <span>Neutral Share</span>
+              <strong id="neuScore">0%</strong>
+            </div>
+            <div class="breakdown-item">
+              <span>Negative Share</span>
+              <strong id="negScore">0%</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Multi-Agent Execution Trace Panel -->
+        <section id="agentPanel" class="card agent-panel" aria-live="polite">
+          <div class="agent-header">
+            <div>
+              <div class="metric-label">Sequential Orchestration</div>
+              <h2 style="font-size: 1.08rem; font-weight: 700; margin-top: 2px;">Agent Execution Trace</h2>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+              <span id="agentModeBadge" class="mode-badge fallback">DEMO FALLBACK</span>
+              <span class="pill">Total: <strong id="totalLatencyValue">0 ms</strong></span>
+            </div>
+          </div>
+
+          <div id="fallbackNote" class="fallback-note"></div>
+
+          <div class="insights-strip">
+            <div class="metric-box">
+              <div class="metric-label">Detected Emotion</div>
+              <div id="emotionValue" class="metric-value" style="font-size: 0.96rem;">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Inferred Intent</div>
+              <div id="intentValue" class="metric-value" style="font-size: 0.96rem;">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Urgency Level</div>
+              <div id="urgencyValue" class="metric-value" style="font-size: 0.96rem;">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Reply Quality</div>
+              <div id="qualityValue" class="metric-value" style="font-size: 0.96rem;">—</div>
+            </div>
+          </div>
+
+          <div class="trace-list">
+            <div id="agentStep1" class="agent-step">
+              <div class="agent-step-head">
+                <div class="agent-step-title">
+                  <span class="step-num">1</span>
+                  <span>Context &amp; Emotion Agent</span>
+                </div>
+                <div class="step-badges">
+                  <span id="agentStatus1" class="mini-badge">Waiting</span>
+                  <span id="agentLat1" class="mini-badge">—</span>
+                </div>
+              </div>
+              <div id="agentOut1" class="agent-step-body">Awaiting execution...</div>
+            </div>
+
+            <div id="agentStep2" class="agent-step">
+              <div class="agent-step-head">
+                <div class="agent-step-title">
+                  <span class="step-num">2</span>
+                  <span>Reply Drafter Agent</span>
+                </div>
+                <div class="step-badges">
+                  <span id="agentStatus2" class="mini-badge">Waiting</span>
+                  <span id="agentLat2" class="mini-badge">—</span>
+                </div>
+              </div>
+              <div id="agentOut2" class="agent-step-body">Awaiting execution...</div>
+            </div>
+
+            <div id="agentStep3" class="agent-step">
+              <div class="agent-step-head">
+                <div class="agent-step-title">
+                  <span class="step-num">3</span>
+                  <span>Critic &amp; Safety Agent</span>
+                </div>
+                <div class="step-badges">
+                  <span id="agentStatus3" class="mini-badge">Waiting</span>
+                  <span id="agentLat3" class="mini-badge">—</span>
+                </div>
+              </div>
+              <div id="agentOut3" class="agent-step-body">Awaiting execution...</div>
+            </div>
+          </div>
+
+          <div class="reply-box">
+            <div class="reply-head">
+              <span class="metric-label">Final Polished Reply</span>
+              <button id="copyReplyBtn" type="button" class="ghost-btn">Copy Suggested Reply</button>
+            </div>
+            <p id="finalReplyText" class="reply-text">—</p>
+          </div>
+        </section>
+      </main>
+
+      <!-- Recent Analysis History Sidebar -->
+      <aside class="card history-card" aria-label="Recent Analysis History">
+        <div class="history-head">
+          <h2>Recent History</h2>
+          <button id="clearHistoryBtn" type="button" class="ghost-btn">Clear</button>
+        </div>
+
+        <div class="summary-counters">
+          <div class="counter-box pos">
+            <span>Positive</span>
+            <strong id="countPositive">0</strong>
+          </div>
+          <div class="counter-box neu">
+            <span>Neutral</span>
+            <strong id="countNeutral">0</strong>
+          </div>
+          <div class="counter-box neg">
+            <span>Negative</span>
+            <strong id="countNegative">0</strong>
+          </div>
+        </div>
+
+        <div id="historyList" class="history-list">
+          <div class="history-empty">No analyses yet. Run a prompt to populate history.</div>
+        </div>
+      </aside>
+    </div>
+
     <footer>
-      API Docs: <a href="/docs">/docs</a> · Health Check: <a href="/health">/health</a>
+      API Docs: <a href="/docs">/docs</a> · Health Check: <a href="/health">/health</a> · Fast ML: <code>POST /predict</code> · Agents: <code>POST /agent-analyze</code>
     </footer>
-  </main>
+  </div>
 
   <script>
+    const THEME_KEY = "ztm_theme";
+    const HISTORY_KEY = "ztm_analysis_history";
+    const SESSION_API_KEY = "ztm_gemini_api_key";
+    const MAX_HISTORY_ITEMS = 20;
+
+    let currentMode = "fast";
+    let traceTimerIds = [];
+
+    const htmlEl = document.documentElement;
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+    const themeIcon = document.getElementById("themeIcon");
+    const themeLabel = document.getElementById("themeLabel");
+
+    const apiSettingsBtn = document.getElementById("apiSettingsBtn");
+    const apiDrawer = document.getElementById("apiDrawer");
+    const apiKeyDot = document.getElementById("apiKeyDot");
+    const apiKeyStatusPill = document.getElementById("apiKeyStatusPill");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const toggleKeyVisBtn = document.getElementById("toggleKeyVisBtn");
+    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    const clearKeyBtn = document.getElementById("clearKeyBtn");
+
+    const modeFastBtn = document.getElementById("modeFastBtn");
+    const modeAgentBtn = document.getElementById("modeAgentBtn");
     const inputText = document.getElementById("inputText");
     const charCount = document.getElementById("charCount");
     const predictForm = document.getElementById("predictForm");
     const submitBtn = document.getElementById("submitBtn");
     const errorBanner = document.getElementById("errorBanner");
+
     const resultCard = document.getElementById("resultCard");
     const sentimentBadge = document.getElementById("sentimentBadge");
     const resultModelVersion = document.getElementById("resultModelVersion");
@@ -498,9 +1187,79 @@
     const posScore = document.getElementById("posScore");
     const neuScore = document.getElementById("neuScore");
     const negScore = document.getElementById("negScore");
+
+    const agentPanel = document.getElementById("agentPanel");
+    const agentModeBadge = document.getElementById("agentModeBadge");
+    const totalLatencyValue = document.getElementById("totalLatencyValue");
+    const fallbackNote = document.getElementById("fallbackNote");
+    const emotionValue = document.getElementById("emotionValue");
+    const intentValue = document.getElementById("intentValue");
+    const urgencyValue = document.getElementById("urgencyValue");
+    const qualityValue = document.getElementById("qualityValue");
+    const finalReplyText = document.getElementById("finalReplyText");
+    const copyReplyBtn = document.getElementById("copyReplyBtn");
+
     const healthDot = document.getElementById("healthDot");
     const healthText = document.getElementById("healthText");
     const headerModelVersion = document.getElementById("headerModelVersion");
+
+    const historyList = document.getElementById("historyList");
+    const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+    const countPositive = document.getElementById("countPositive");
+    const countNeutral = document.getElementById("countNeutral");
+    const countNegative = document.getElementById("countNegative");
+
+    function applyTheme(theme) {
+      htmlEl.setAttribute("data-theme", theme);
+      if (theme === "light") {
+        themeIcon.textContent = "🌙";
+        themeLabel.textContent = "Dark";
+      } else {
+        themeIcon.textContent = "☀️";
+        themeLabel.textContent = "Light";
+      }
+      try {
+        localStorage.setItem(THEME_KEY, theme);
+      } catch (e) {}
+    }
+
+    function initTheme() {
+      const active = htmlEl.getAttribute("data-theme") || "dark";
+      applyTheme(active);
+    }
+
+    function getSessionApiKey() {
+      try {
+        return (sessionStorage.getItem(SESSION_API_KEY) || "").trim();
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function refreshApiKeyUi() {
+      const key = getSessionApiKey();
+      apiKeyInput.value = key;
+      if (key) {
+        apiKeyDot.className = "dot healthy";
+        apiKeyStatusPill.textContent = "Status: Session Key Active";
+      } else {
+        apiKeyDot.className = "dot";
+        apiKeyStatusPill.textContent = "Status: Server Env / Demo Fallback";
+      }
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      const isAgent = mode === "agent";
+      modeFastBtn.classList.toggle("active", !isAgent);
+      modeAgentBtn.classList.toggle("active", isAgent);
+      modeFastBtn.setAttribute("aria-selected", String(!isAgent));
+      modeAgentBtn.setAttribute("aria-selected", String(isAgent));
+      submitBtn.textContent = isAgent ? "Run Multi-Agent Pipeline" : "Analyze with Fast ML";
+      if (!isAgent) {
+        agentPanel.classList.remove("visible");
+      }
+    }
 
     function updateCharCount() {
       charCount.textContent = `${inputText.value.length} / 5000`;
@@ -516,26 +1275,213 @@
       errorBanner.style.display = "none";
     }
 
+    function clearTraceTimers() {
+      traceTimerIds.forEach((id) => clearTimeout(id));
+      traceTimerIds = [];
+    }
+
+    function resetAgentTracePending() {
+      clearTraceTimers();
+      for (let i = 1; i <= 3; i += 1) {
+        const card = document.getElementById(`agentStep${i}`);
+        card.className = i === 1 ? "agent-step running" : "agent-step";
+        document.getElementById(`agentStatus${i}`).textContent = i === 1 ? "Running..." : "Queued";
+        document.getElementById(`agentLat${i}`).textContent = "—";
+        document.getElementById(`agentOut${i}`).textContent =
+          i === 1 ? "Executing analysis..." : "Waiting for previous agent...";
+      }
+      finalReplyText.textContent = "Generating polished response...";
+      fallbackNote.classList.remove("visible");
+      fallbackNote.textContent = "";
+      agentPanel.classList.add("visible");
+    }
+
+    function renderBaselineResult(data) {
+      const sentiment = data.sentiment;
+      const pct = Math.round(data.confidence * 1000) / 10;
+
+      sentimentBadge.className = `sentiment-badge ${sentiment}`;
+      sentimentBadge.textContent = sentiment.toUpperCase();
+      resultModelVersion.textContent = data.model_version;
+      headerModelVersion.textContent = data.model_version;
+
+      confidenceValue.textContent = `${pct.toFixed(1)}%`;
+      confidenceBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+
+      if (sentiment === "positive") {
+        confidenceBar.style.background = "var(--positive)";
+      } else if (sentiment === "negative") {
+        confidenceBar.style.background = "var(--negative)";
+      } else {
+        confidenceBar.style.background = "var(--neutral)";
+      }
+
+      latencyValue.textContent = `${data.latency_ms.toFixed(2)} ms`;
+      compoundValue.textContent = data.compound_score.toFixed(4);
+      posScore.textContent = `${(data.scores.positive * 100).toFixed(1)}%`;
+      neuScore.textContent = `${(data.scores.neutral * 100).toFixed(1)}%`;
+      negScore.textContent = `${(data.scores.negative * 100).toFixed(1)}%`;
+
+      resultCard.classList.add("visible");
+    }
+
+    function renderAgentResult(data) {
+      const isLive = data.mode === "live_llm";
+      agentModeBadge.className = `mode-badge ${isLive ? "live" : "fallback"}`;
+      agentModeBadge.textContent = isLive ? `LIVE LLM (${data.llm_model})` : "DEMO FALLBACK";
+      totalLatencyValue.textContent = `${data.total_latency_ms.toFixed(2)} ms`;
+
+      if (data.fallback_reason) {
+        fallbackNote.textContent = data.fallback_reason;
+        fallbackNote.classList.add("visible");
+      } else {
+        fallbackNote.classList.remove("visible");
+      }
+
+      emotionValue.textContent = data.emotion;
+      intentValue.textContent = data.intent;
+      urgencyValue.textContent = data.urgency;
+      qualityValue.textContent = `${data.quality_score} / 10`;
+
+      clearTraceTimers();
+      data.agents.forEach((agent, index) => {
+        const delayMs = index * 150;
+        const timerId = setTimeout(() => {
+          const stepNum = agent.step;
+          const card = document.getElementById(`agentStep${stepNum}`);
+          card.className = "agent-step done";
+          document.getElementById(`agentStatus${stepNum}`).textContent =
+            agent.status === "completed" ? "Live Done" : "Simulated";
+          document.getElementById(`agentLat${stepNum}`).textContent = `${agent.latency_ms.toFixed(2)} ms`;
+          document.getElementById(`agentOut${stepNum}`).textContent = agent.output;
+
+          if (stepNum < 3) {
+            const nextCard = document.getElementById(`agentStep${stepNum + 1}`);
+            if (!nextCard.classList.contains("done")) {
+              nextCard.className = "agent-step running";
+              document.getElementById(`agentStatus${stepNum + 1}`).textContent = "Running...";
+            }
+          }
+        }, delayMs);
+        traceTimerIds.push(timerId);
+      });
+
+      finalReplyText.textContent = data.final_reply;
+      agentPanel.classList.add("visible");
+    }
+
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(HISTORY_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveHistory(items) {
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS)));
+      } catch (e) {}
+    }
+
+    function renderHistory() {
+      const items = loadHistory();
+      let pos = 0;
+      let neu = 0;
+      let neg = 0;
+
+      items.forEach((item) => {
+        if (item.sentiment === "positive") pos += 1;
+        else if (item.sentiment === "negative") neg += 1;
+        else neu += 1;
+      });
+
+      countPositive.textContent = String(pos);
+      countNeutral.textContent = String(neu);
+      countNegative.textContent = String(neg);
+
+      historyList.textContent = "";
+      if (items.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "history-empty";
+        empty.textContent = "No analyses yet. Run a prompt to populate history.";
+        historyList.appendChild(empty);
+        return;
+      }
+
+      items.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "history-item";
+
+        const top = document.createElement("div");
+        top.className = "history-item-top";
+
+        const tag = document.createElement("span");
+        tag.className = `history-tag ${item.sentiment}`;
+        tag.textContent = `${item.sentiment} · ${(item.confidence * 100).toFixed(0)}%`;
+
+        const modeLabel = document.createElement("span");
+        modeLabel.className = "history-meta";
+        modeLabel.textContent = item.modeLabel;
+
+        top.appendChild(tag);
+        top.appendChild(modeLabel);
+
+        const snippet = document.createElement("div");
+        snippet.className = "history-snippet";
+        snippet.textContent = item.text;
+
+        const meta = document.createElement("div");
+        meta.className = "history-meta";
+        meta.textContent = item.timestamp;
+
+        btn.appendChild(top);
+        btn.appendChild(snippet);
+        btn.appendChild(meta);
+
+        btn.addEventListener("click", () => {
+          inputText.value = item.text;
+          updateCharCount();
+          inputText.focus();
+        });
+
+        historyList.appendChild(btn);
+      });
+    }
+
+    function addHistoryEntry(text, baseline, modeLabel) {
+      const items = loadHistory();
+      const entry = {
+        text,
+        sentiment: baseline.sentiment,
+        confidence: baseline.confidence,
+        modeLabel,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      };
+      items.unshift(entry);
+      saveHistory(items);
+      renderHistory();
+    }
+
     async function fetchHealth() {
       try {
         const res = await fetch("/health");
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        healthDot.classList.remove("error");
-        healthDot.classList.add("healthy");
+        healthDot.className = "dot healthy";
         healthText.textContent = `${data.status} (${data.uptime_seconds}s up)`;
         headerModelVersion.textContent = data.model_version;
       } catch (err) {
-        healthDot.classList.remove("healthy");
-        healthDot.classList.add("error");
+        healthDot.className = "dot error";
         healthText.textContent = "Unavailable";
         headerModelVersion.textContent = "unknown";
       }
     }
 
-    async function runPrediction() {
+    async function runAnalysis() {
       clearError();
       const text = inputText.value.trim();
       if (!text) {
@@ -543,64 +1489,103 @@
         return;
       }
 
+      const isAgent = currentMode === "agent";
       submitBtn.disabled = true;
-      submitBtn.textContent = "Analyzing...";
+      submitBtn.textContent = isAgent ? "Running 3 Agents..." : "Analyzing...";
+
+      if (isAgent) {
+        resetAgentTracePending();
+      } else {
+        agentPanel.classList.remove("visible");
+      }
+
+      const headers = { "Content-Type": "application/json" };
+      const sessionKey = getSessionApiKey();
+      if (isAgent && sessionKey) {
+        headers["X-Gemini-Api-Key"] = sessionKey;
+      }
+
+      const endpoint = isAgent ? "/agent-analyze" : "/predict";
 
       try {
-        const response = await fetch("/predict", {
+        const response = await fetch(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text })
+          headers,
+          body: JSON.stringify({ text }),
         });
 
         const payload = await response.json();
         if (!response.ok) {
           const detail = Array.isArray(payload.detail)
             ? payload.detail[0]?.msg || "Validation error"
-            : payload.detail || "Prediction failed";
+            : payload.detail || "Analysis failed";
           throw new Error(detail);
         }
 
-        const sentiment = payload.sentiment;
-        const pct = Math.round(payload.confidence * 1000) / 10;
-
-        sentimentBadge.className = `sentiment-badge ${sentiment}`;
-        sentimentBadge.textContent = sentiment.toUpperCase();
-        resultModelVersion.textContent = payload.model_version;
-        headerModelVersion.textContent = payload.model_version;
-
-        confidenceValue.textContent = `${pct.toFixed(1)}%`;
-        confidenceBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
-
-        if (sentiment === "positive") {
-          confidenceBar.style.background = "var(--positive)";
-        } else if (sentiment === "negative") {
-          confidenceBar.style.background = "var(--negative)";
+        if (isAgent) {
+          renderBaselineResult(payload.baseline);
+          renderAgentResult(payload);
+          const tag = payload.mode === "live_llm" ? "3-Agent Live" : "3-Agent Demo";
+          addHistoryEntry(text, payload.baseline, tag);
         } else {
-          confidenceBar.style.background = "var(--neutral)";
+          renderBaselineResult(payload);
+          addHistoryEntry(text, payload, "Fast ML");
         }
-
-        latencyValue.textContent = `${payload.latency_ms.toFixed(2)} ms`;
-        compoundValue.textContent = payload.compound_score.toFixed(4);
-        posScore.textContent = `${(payload.scores.positive * 100).toFixed(1)}%`;
-        neuScore.textContent = `${(payload.scores.neutral * 100).toFixed(1)}%`;
-        negScore.textContent = `${(payload.scores.negative * 100).toFixed(1)}%`;
-
-        resultCard.classList.add("visible");
       } catch (err) {
-        showError(err.message || "Unexpected error during prediction.");
+        if (isAgent) {
+          agentPanel.classList.remove("visible");
+        }
+        showError(err.message || "Unexpected error during analysis.");
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = "Analyze Sentiment";
+        submitBtn.textContent = isAgent ? "Run Multi-Agent Pipeline" : "Analyze with Fast ML";
       }
     }
 
-    inputText.addEventListener("input", updateCharCount);
+    themeToggleBtn.addEventListener("click", () => {
+      const current = htmlEl.getAttribute("data-theme") || "dark";
+      applyTheme(current === "dark" ? "light" : "dark");
+    });
 
+    apiSettingsBtn.addEventListener("click", () => {
+      const open = apiDrawer.classList.toggle("open");
+      apiSettingsBtn.setAttribute("aria-expanded", String(open));
+    });
+
+    toggleKeyVisBtn.addEventListener("click", () => {
+      const isHidden = apiKeyInput.type === "password";
+      apiKeyInput.type = isHidden ? "text" : "password";
+      toggleKeyVisBtn.textContent = isHidden ? "Hide" : "Show";
+    });
+
+    saveKeyBtn.addEventListener("click", () => {
+      const val = apiKeyInput.value.trim();
+      try {
+        if (val) {
+          sessionStorage.setItem(SESSION_API_KEY, val);
+        } else {
+          sessionStorage.removeItem(SESSION_API_KEY);
+        }
+      } catch (e) {}
+      refreshApiKeyUi();
+    });
+
+    clearKeyBtn.addEventListener("click", () => {
+      apiKeyInput.value = "";
+      try {
+        sessionStorage.removeItem(SESSION_API_KEY);
+      } catch (e) {}
+      refreshApiKeyUi();
+    });
+
+    modeFastBtn.addEventListener("click", () => setMode("fast"));
+    modeAgentBtn.addEventListener("click", () => setMode("agent"));
+
+    inputText.addEventListener("input", updateCharCount);
     inputText.addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
-        runPrediction();
+        runAnalysis();
       }
     });
 
@@ -608,16 +1593,43 @@
       btn.addEventListener("click", () => {
         inputText.value = btn.dataset.text || "";
         updateCharCount();
-        runPrediction();
+        runAnalysis();
       });
     });
 
     predictForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      runPrediction();
+      runAnalysis();
     });
 
+    copyReplyBtn.addEventListener("click", async () => {
+      const text = finalReplyText.textContent || "";
+      if (!text || text === "—") return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyReplyBtn.textContent = "Copied!";
+        setTimeout(() => {
+          copyReplyBtn.textContent = "Copy Suggested Reply";
+        }, 1600);
+      } catch (e) {
+        copyReplyBtn.textContent = "Copy Failed";
+        setTimeout(() => {
+          copyReplyBtn.textContent = "Copy Suggested Reply";
+        }, 1600);
+      }
+    });
+
+    clearHistoryBtn.addEventListener("click", () => {
+      try {
+        localStorage.removeItem(HISTORY_KEY);
+      } catch (e) {}
+      renderHistory();
+    });
+
+    initTheme();
+    refreshApiKeyUi();
     updateCharCount();
+    renderHistory();
     fetchHealth();
   </script>
 </body>

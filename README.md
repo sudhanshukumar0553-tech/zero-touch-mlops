@@ -1,6 +1,6 @@
 # Zero-Touch MLOps Sentiment Analysis Service
 
-A production-ready, **100% free-tier** MLOps & DevSecOps reference project serving a fast, lightweight sentiment analysis model with **FastAPI**, **VADER**, **Docker**, **GitHub Actions**, **Trivy**, and **Render**.
+A production-ready, **100% free-tier** MLOps & DevSecOps reference project serving a fast baseline **VADER** sentiment engine and an interactive **3-Agent Gemini LLM pipeline** with **FastAPI**, **Docker**, **GitHub Actions**, **Trivy**, and **Render**.
 
 ---
 
@@ -60,13 +60,14 @@ A production-ready, **100% free-tier** MLOps & DevSecOps reference project servi
 │       └── mlops-pipeline.yml   # Zero-Touch CI/CD & Trivy security gate
 ├── app/
 │   ├── __init__.py
+│   ├── agents.py                # 3-step sequential Gemini pipeline + rule-based fallback
 │   ├── main.py                  # FastAPI endpoints & Pydantic schemas
 │   ├── model.py                 # VADER sentiment wrapper & latency timing
 │   └── static/
-│       └── index.html           # Interactive dark-mode frontend UI
+│       └── index.html           # Interactive Dark/Light UI, agent trace & history
 ├── tests/
 │   ├── __init__.py
-│   └── test_api.py              # pytest unit, validation & latency tests
+│   └── test_api.py              # pytest unit, fallback & latency tests
 ├── .dockerignore
 ├── .flake8
 ├── .gitignore
@@ -82,10 +83,16 @@ A production-ready, **100% free-tier** MLOps & DevSecOps reference project servi
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/` | Serves the interactive HTML/CSS/JS sentiment UI |
-| `GET` | `/health` | Returns `status` (`"healthy"`), `model_version`, and `uptime_seconds` |
-| `POST` | `/predict` | Accepts `{"text": "..."}` and returns `sentiment`, `confidence`, `compound_score`, `scores`, `model_version`, and `latency_ms` |
+| `GET` | `/` | Serves the interactive HTML/CSS/JS UI (Dark/Light theme, Mode Switch, Agent Trace, History) |
+| `GET` | `/health` | Returns `status` (`"healthy"`), `model_version`, `uptime_seconds`, `gemini_model`, and `gemini_configured` |
+| `POST` | `/predict` | Fast ML Mode: accepts `{"text": "..."}` and returns VADER sentiment, confidence, and latency |
+| `POST` | `/agent-analyze` | Multi-Agent Mode: runs VADER baseline + 3 sequential AI agents (live Gemini or smart `demo_fallback`) |
 | `GET` | `/docs` | Interactive OpenAPI (Swagger) documentation |
+
+### Optional Gemini Environment Variables
+
+- `GEMINI_API_KEY`: Optional server-side Gemini API key (or supply a session-only key in the UI via `X-Gemini-Api-Key`). Without a key, `/agent-analyze` automatically runs in `demo_fallback` mode.
+- `GEMINI_MODEL`: Gemini model identifier (defaults to `gemini-3.8-flash`).
 
 ### Example `POST /predict` Request & Response
 
