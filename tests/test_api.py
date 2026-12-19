@@ -1,5 +1,6 @@
 """Unit and latency integration tests for the Sentiment & Multi-Agent FastAPI service."""
 
+import json
 import time
 from types import SimpleNamespace
 from typing import Iterator
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app import agents as agents_module
-from app.agents import ContextEmotionSchema, CriticSafetySchema, ReplyDrafterSchema
+from app.agents import MultiAgentPipelineSchema
 from app.main import app
 
 
@@ -172,41 +173,40 @@ def test_agent_analyze_graceful_fallback_on_api_error(
     assert data["baseline"]["sentiment"] == "positive"
 
 
-def test_agent_analyze_model_fallback_chain_to_2_5_flash(
+def test_agent_analyze_transient_503_504_retry_and_fallback_order(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Pipeline should try gemini-3.5-flash-lite -> gemini-3.8-flash -> gemini-2.5-flash."""
+    """Should retry once after 1s on 503/504, then fall back across the stable model order."""
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    sleep_calls = []
     attempted_models = []
-    responses = iter(
-        [
-            ContextEmotionSchema(
-                emotion="Satisfaction",
-                sarcasm_or_negation="None detected",
-                intent="Positive Feedback",
-                urgency="Low",
-                summary="User likes the MLOps workflow.",
-            ),
-            ReplyDrafterSchema(
-                tone="Warm",
-                draft_reply="Glad the workflow is fast and reliable for you.",
-            ),
-            CriticSafetySchema(
-                quality_score=9,
-                review_notes="Clear and polite.",
-                final_reply="Glad the workflow is fast and reliable for you!",
-            ),
-        ]
+    monkeypatch.setattr(agents_module.time, "sleep", lambda sec: sleep_calls.append(sec))
+
+    valid_output = MultiAgentPipelineSchema(
+        emotion="Satisfaction",
+        sarcasm_or_negation="None detected",
+        intent="Positive Feedback",
+        urgency="Low",
+        context_summary="User likes the MLOps workflow.",
+        draft_tone="Warm",
+        draft_reply="Glad the workflow is fast and reliable for you.",
+        quality_score=9,
+        review_notes="Clear and polite.",
+        final_reply="Glad the workflow is fast and reliable for you!",
     )
 
     class FallbackModels:
         def generate_content(self, **kwargs: object) -> object:
             model = str(kwargs["model"])
             attempted_models.append(model)
-            if model in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
-                raise RuntimeError(f"404 NOT_FOUND: model {model} not available")
-            return SimpleNamespace(parsed=next(responses))
+            if model == "gemini-2.5-flash":
+                raise RuntimeError("503 UNAVAILABLE")
+            if model == "gemini-2.5-flash-lite":
+                raise RuntimeError("504 DEADLINE_EXCEEDED")
+            if model == "gemini-3.5-flash-lite":
+                raise RuntimeError("404 NOT_FOUND")
+            return SimpleNamespace(parsed=valid_output)
 
     class FallbackClient:
         def __init__(self, **kwargs: object) -> None:
@@ -223,10 +223,17 @@ def test_agent_analyze_model_fallback_chain_to_2_5_flash(
 
     data = response.json()
     assert data["mode"] == "live_llm"
-    assert data["llm_model"] == "gemini-2.5-flash"
+    assert data["llm_model"] == "gemini-3.8-flash"
     assert data["fallback_reason"] is None
-    assert attempted_models[:2] == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
-    assert attempted_models[2:] == ["gemini-2.5-flash", "gemini-2.5-flash", "gemini-2.5-flash"]
+    assert sleep_calls == [1.0, 1.0]
+    assert attempted_models == [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+    ]
 
 
 def test_agent_analyze_parses_fenced_json_response(
@@ -235,23 +242,24 @@ def test_agent_analyze_parses_fenced_json_response(
 ) -> None:
     """Structured parser should accept markdown-fenced JSON when response.parsed is None."""
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
-    fenced_payloads = iter(
-        [
-            (
-                '```json\n{"emotion": "Joy", "sarcasm_or_negation": "None", '
-                '"intent": "Praise", "urgency": "Low", "summary": "Happy user."}\n```'
-            ),
-            '```json\n{"tone": "Warm", "draft_reply": "Thanks for the kind words!"}\n```',
-            (
-                '```json\n{"quality_score": 9, "review_notes": "Great tone.", '
-                '"final_reply": "Thank you for the kind words!"}\n```'
-            ),
-        ]
+    payload_json = json.dumps(
+        {
+            "emotion": "Joy",
+            "sarcasm_or_negation": "None detected",
+            "intent": "Praise",
+            "urgency": "Low",
+            "context_summary": "Happy user.",
+            "draft_tone": "Warm",
+            "draft_reply": "Thanks for the kind words!",
+            "quality_score": 9,
+            "review_notes": "Great tone.",
+            "final_reply": "Thank you for the kind words!",
+        }
     )
 
     class FencedModels:
         def generate_content(self, **kwargs: object) -> object:
-            return SimpleNamespace(parsed=None, text=next(fenced_payloads))
+            return SimpleNamespace(parsed=None, text=f"```json\n{payload_json}\n```")
 
     class FencedClient:
         def __init__(self, **kwargs: object) -> None:
@@ -267,45 +275,40 @@ def test_agent_analyze_parses_fenced_json_response(
     assert response.status_code == 200
     data = response.json()
     assert data["mode"] == "live_llm"
-    assert data["llm_model"] == "gemini-3.5-flash-lite"
+    assert data["llm_model"] == "gemini-2.5-flash"
     assert data["final_reply"] == "Thank you for the kind words!"
 
 
-def test_agent_analyze_live_llm_mode_with_mocked_gemini(
+def test_agent_analyze_live_llm_uses_single_gemini_call(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """POST /agent-analyze should return live_llm mode and completed traces when Gemini succeeds."""
-    responses = iter(
-        [
-            ContextEmotionSchema(
-                emotion="Enthusiasm",
-                sarcasm_or_negation="None detected",
-                intent="Positive Feedback",
-                urgency="Low",
-                summary="User is pleased with deployment automation.",
-            ),
-            ReplyDrafterSchema(
-                tone="Warm & Appreciative",
-                draft_reply="Thanks for sharing! Glad the pipeline worked smoothly.",
-            ),
-            CriticSafetySchema(
-                quality_score=10,
-                review_notes="Polite, concise, and clear.",
-                final_reply="Thank you for sharing! We are glad the pipeline worked smoothly.",
-            ),
-        ]
+    """POST /agent-analyze should return 3 trace steps from ONE structured Gemini API call."""
+    call_count = 0
+    single_output = MultiAgentPipelineSchema(
+        emotion="Enthusiasm",
+        sarcasm_or_negation="None detected",
+        intent="Positive Feedback",
+        urgency="Low",
+        context_summary="User is pleased with deployment automation.",
+        draft_tone="Warm & Appreciative",
+        draft_reply="Thanks for sharing! Glad the pipeline worked smoothly.",
+        quality_score=10,
+        review_notes="Polite, concise, and clear.",
+        final_reply="Thank you for sharing! We are glad the pipeline worked smoothly.",
     )
 
     class FakeModels:
         def generate_content(self, **kwargs: object) -> object:
-            return SimpleNamespace(parsed=next(responses))
+            nonlocal call_count
+            call_count += 1
+            return SimpleNamespace(parsed=single_output)
 
     class FakeClient:
         def __init__(self, **kwargs: object) -> None:
             self.models = FakeModels()
 
-    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-2.5-flash")
     monkeypatch.setattr(agents_module.genai, "Client", FakeClient)
 
     response = client.post(
@@ -314,15 +317,21 @@ def test_agent_analyze_live_llm_mode_with_mocked_gemini(
         headers={"X-Gemini-Api-Key": "valid-mock-key"},
     )
     assert response.status_code == 200
+    assert call_count == 1
 
     data = response.json()
     assert data["mode"] == "live_llm"
-    assert data["llm_model"] == "gemini-3.8-flash"
+    assert data["llm_model"] == "gemini-2.5-flash"
     assert data["quality_score"] == 10
     assert data["urgency"] == "Low"
     assert data["emotion"] == "Enthusiasm"
     assert data["final_reply"] == "Thank you for sharing! We are glad the pipeline worked smoothly."
     assert len(data["agents"]) == 3
+    assert [agent["name"] for agent in data["agents"]] == [
+        "Context & Emotion Agent",
+        "Reply Drafter Agent",
+        "Critic & Safety Agent",
+    ]
     assert all(agent["status"] == "completed" for agent in data["agents"])
 
 

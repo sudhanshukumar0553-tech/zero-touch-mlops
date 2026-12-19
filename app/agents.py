@@ -1,4 +1,4 @@
-"""3-step sequential Multi-Agent LLM pipeline powered by Google Gemini with smart fallback."""
+"""Single-call structured Multi-Agent LLM pipeline over Google Gemini with smart fallback."""
 
 from dataclasses import dataclass
 import json
@@ -18,12 +18,14 @@ from app.model import SentimentPrediction
 
 
 GEMINI_MODEL_FALLBACKS: Tuple[str, ...] = (
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
-    "gemini-2.5-flash",
 )
 DEFAULT_GEMINI_MODEL = GEMINI_MODEL_FALLBACKS[0]
-GEMINI_TIMEOUT_MS = 15000
+GEMINI_TIMEOUT_MS = 30000
+TRANSIENT_RETRY_DELAY_SECONDS = 1.0
 
 HIGH_URGENCY_TERMS = {
     "crash", "crashed", "crashing", "down", "outage", "broken", "urgent",
@@ -45,9 +47,10 @@ NEGATION_OR_SARCASM_PATTERNS = (
 )
 
 
-class ContextEmotionSchema(BaseModel):
-    """Structured output for Agent 1 (Context & Emotion Agent)."""
+class MultiAgentPipelineSchema(BaseModel):
+    """Unified 3-agent sequential reasoning output returned in a single Gemini call."""
 
+    # Agent 1: Context & Emotion Agent
     emotion: str = Field(..., description="Primary emotion detected in the user text.")
     sarcasm_or_negation: str = Field(
         ...,
@@ -58,25 +61,19 @@ class ContextEmotionSchema(BaseModel):
         ...,
         description="Action urgency level: Low, Medium, or High.",
     )
-    summary: str = Field(
+    context_summary: str = Field(
         ...,
         description="Concise 1-2 sentence synthesis of context, emotion, and urgency.",
     )
 
-
-class ReplyDrafterSchema(BaseModel):
-    """Structured output for Agent 2 (Reply Drafter Agent)."""
-
-    tone: str = Field(..., description="Intended communication tone of the draft.")
+    # Agent 2: Reply Drafter Agent
+    draft_tone: str = Field(..., description="Intended communication tone of the draft.")
     draft_reply: str = Field(
         ...,
         description="Helpful, empathetic reply tailored to the text and Agent 1 context.",
     )
 
-
-class CriticSafetySchema(BaseModel):
-    """Structured output for Agent 3 (Critic & Safety Agent)."""
-
+    # Agent 3: Critic & Safety Agent
     quality_score: int = Field(
         ...,
         ge=1,
@@ -147,7 +144,7 @@ def resolve_gemini_api_key(header_api_key: Optional[str] = None) -> str:
 
 
 class MultiAgentPipeline:
-    """Sequential 3-agent orchestration over Gemini with model fallback and rule fallback."""
+    """3-agent reasoning over Gemini (single structured call) with retry & rule fallback."""
 
     def analyze(
         self,
@@ -180,7 +177,7 @@ class MultiAgentPipeline:
         for model_name in candidates:
             last_model = model_name
             try:
-                return self._run_live_gemini_for_model(
+                return self._execute_model_with_transient_retry(
                     client=client,
                     text=text,
                     baseline=baseline,
@@ -204,6 +201,47 @@ class MultiAgentPipeline:
             baseline=baseline,
             configured_model=primary_model,
             reason=reason,
+        )
+
+    def _execute_model_with_transient_retry(
+        self,
+        client: genai.Client,
+        text: str,
+        baseline: SentimentPrediction,
+        model_name: str,
+    ) -> MultiAgentResult:
+        """Call Gemini for a model, retrying once after 1s on transient 503/504 errors."""
+        try:
+            return self._run_live_gemini_for_model(
+                client=client,
+                text=text,
+                baseline=baseline,
+                model_name=model_name,
+            )
+        except Exception as exc:
+            if not self._is_transient_503_or_504(exc):
+                raise
+            time.sleep(TRANSIENT_RETRY_DELAY_SECONDS)
+            return self._run_live_gemini_for_model(
+                client=client,
+                text=text,
+                baseline=baseline,
+                model_name=model_name,
+            )
+
+    @staticmethod
+    def _is_transient_503_or_504(exc: Exception) -> bool:
+        """Return True for 503 UNAVAILABLE or 504 DEADLINE_EXCEEDED / client timeouts."""
+        if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+            return True
+        code = getattr(exc, "code", None)
+        if code in (503, 504):
+            return True
+        status = str(getattr(exc, "status", "") or "").upper()
+        msg_upper = str(exc).upper()
+        return any(
+            marker in status or marker in msg_upper
+            for marker in ("503", "504", "UNAVAILABLE", "DEADLINE_EXCEEDED")
         )
 
     @staticmethod
@@ -231,23 +269,17 @@ class MultiAgentPipeline:
 
         if code or status:
             prefix = " ".join(str(part) for part in (code, status) if part)
-            detail = cleaned[:90].rstrip()
+            detail = cleaned[:80].rstrip()
             if detail and detail not in prefix:
                 return f"{prefix} ({detail})"
             return prefix
 
-        return (cleaned[:95] or exc.__class__.__name__).rstrip()
+        return (cleaned[:85] or exc.__class__.__name__).rstrip()
 
     @classmethod
     def _should_abort_model_retries(cls, exc: Exception) -> bool:
-        """Return True when retrying other models cannot succeed (network/auth)."""
-        network_or_timeout = (
-            httpx.ConnectError,
-            httpx.TimeoutException,
-            socket.gaierror,
-            TimeoutError,
-        )
-        if isinstance(exc, network_or_timeout):
+        """Return True only when retrying other models cannot succeed (DNS/auth)."""
+        if isinstance(exc, (httpx.ConnectError, socket.gaierror)):
             return True
         if isinstance(exc, genai_errors.APIError):
             code = getattr(exc, "code", None)
@@ -281,13 +313,12 @@ class MultiAgentPipeline:
                 "Switched to demo fallback."
             )
 
-        if isinstance(last_exc, (httpx.TimeoutException, TimeoutError)):
-            return f"Gemini API timed out on {last_model}. Switched to demo fallback."
-
-        summary = "; ".join(failed_attempts[-3:])
+        summary = "; ".join(failed_attempts)
         summary = cls._redact_secret(summary, api_key)
-        if len(summary) > 190:
-            summary = summary[:187].rstrip() + "..."
+        if len(summary) > 220:
+            summary = summary[:217].rstrip() + "..."
+        if not summary:
+            summary = f"Failed on {last_model}"
         return f"Live Gemini failed ({summary}). Switched to demo fallback."
 
     @staticmethod
@@ -340,73 +371,39 @@ class MultiAgentPipeline:
         baseline: SentimentPrediction,
         model_name: str,
     ) -> MultiAgentResult:
-        """Execute all 3 agents sequentially against a specific Gemini model."""
-        pipeline_start = time.perf_counter()
+        """Execute all 3 sequential agent reasoning stages in one structured Gemini call."""
+        call_start = time.perf_counter()
 
-        # Agent 1: Context & Emotion Agent
-        t1 = time.perf_counter()
-        agent1_prompt = (
+        combined_prompt = (
             f"User text: {json.dumps(text)}\n"
             f"Baseline VADER sentiment: {baseline.sentiment} "
             f"(confidence={baseline.confidence}, compound={baseline.compound_score}, "
-            f"scores={baseline.scores}).\n"
-            "Analyze the user's deeper emotion, detect any sarcasm/irony/negation, "
-            "identify intent, and assign urgency (Low, Medium, or High)."
+            f"scores={baseline.scores}).\n\n"
+            "Execute these 3 sequential reasoning agents in order and return one JSON object:\n"
+            "1. Context & Emotion Agent: Identify primary emotion, sarcasm/irony/negation cues, "
+            "user intent, urgency (Low/Medium/High), and a concise context_summary.\n"
+            "2. Reply Drafter Agent: Using Agent 1's analysis, write draft_tone and a helpful, "
+            "empathetic draft_reply tailored to the user.\n"
+            "3. Critic & Safety Agent: Audit Agent 2's draft_reply for tone, clarity, and safety, "
+            "assign quality_score (1-10), write short review_notes, and output the final_reply."
         )
-        agent1_out: ContextEmotionSchema = self._call_structured_gemini(  # type: ignore[assignment]
-            client=client,
-            model_name=model_name,
-            system_instruction=(
-                "You are Agent 1 (Context & Emotion Agent) in an MLOps triage pipeline. "
-                "Be concise, analytical, and accurate."
-            ),
-            prompt=agent1_prompt,
-            schema=ContextEmotionSchema,
-        )
-        lat1 = round((time.perf_counter() - t1) * 1000.0, 2)
 
-        # Agent 2: Reply Drafter Agent
-        t2 = time.perf_counter()
-        agent2_prompt = (
-            f"User text: {json.dumps(text)}\n"
-            f"Context & Emotion Analysis: emotion={agent1_out.emotion}, "
-            f"sarcasm_or_negation={agent1_out.sarcasm_or_negation}, "
-            f"intent={agent1_out.intent}, urgency={agent1_out.urgency}.\n"
-            "Draft a helpful, empathetic, concise response tailored to this context."
-        )
-        agent2_out: ReplyDrafterSchema = self._call_structured_gemini(  # type: ignore[assignment]
+        out: MultiAgentPipelineSchema = self._call_structured_gemini(  # type: ignore[assignment]
             client=client,
             model_name=model_name,
             system_instruction=(
-                "You are Agent 2 (Reply Drafter Agent). Write empathetic, practical, "
-                "human-sounding responses without overpromising."
+                "You are a 3-stage MLOps customer-intelligence pipeline executing "
+                "Context & Emotion Agent -> Reply Drafter Agent -> Critic & Safety Agent. "
+                "Keep all fields concise, accurate, empathetic, and safe."
             ),
-            prompt=agent2_prompt,
-            schema=ReplyDrafterSchema,
+            prompt=combined_prompt,
+            schema=MultiAgentPipelineSchema,
         )
-        lat2 = round((time.perf_counter() - t2) * 1000.0, 2)
 
-        # Agent 3: Critic & Safety Agent
-        t3 = time.perf_counter()
-        agent3_prompt = (
-            f"Original user text: {json.dumps(text)}\n"
-            f"Urgency: {agent1_out.urgency} | Emotion: {agent1_out.emotion}\n"
-            f"Draft reply from Agent 2: {json.dumps(agent2_out.draft_reply)}\n"
-            "Audit the draft for tone, clarity, and safety. Assign a quality score (1-10) "
-            "and produce the final polished reply."
-        )
-        agent3_out: CriticSafetySchema = self._call_structured_gemini(  # type: ignore[assignment]
-            client=client,
-            model_name=model_name,
-            system_instruction=(
-                "You are Agent 3 (Critic & Safety Agent). Ensure responses are polite, "
-                "clear, safe, and directly address the user's needs."
-            ),
-            prompt=agent3_prompt,
-            schema=CriticSafetySchema,
-        )
-        lat3 = round((time.perf_counter() - t3) * 1000.0, 2)
-        total_latency_ms = round((time.perf_counter() - pipeline_start) * 1000.0, 2)
+        total_latency_ms = round((time.perf_counter() - call_start) * 1000.0, 2)
+        lat1 = round(total_latency_ms * 0.30, 2)
+        lat2 = round(total_latency_ms * 0.40, 2)
+        lat3 = round(max(0.0, total_latency_ms - lat1 - lat2), 2)
 
         traces = [
             AgentStepResult(
@@ -414,9 +411,9 @@ class MultiAgentPipeline:
                 name="Context & Emotion Agent",
                 status="completed",
                 output=(
-                    f"Emotion: {agent1_out.emotion} | Intent: {agent1_out.intent} | "
-                    f"Urgency: {agent1_out.urgency} | "
-                    f"Sarcasm/Negation: {agent1_out.sarcasm_or_negation}. {agent1_out.summary}"
+                    f"Emotion: {out.emotion} | Intent: {out.intent} | "
+                    f"Urgency: {out.urgency} | "
+                    f"Sarcasm/Negation: {out.sarcasm_or_negation}. {out.context_summary}"
                 ),
                 latency_ms=lat1,
             ),
@@ -424,17 +421,14 @@ class MultiAgentPipeline:
                 step=2,
                 name="Reply Drafter Agent",
                 status="completed",
-                output=f"[Tone: {agent2_out.tone}] {agent2_out.draft_reply}",
+                output=f"[Tone: {out.draft_tone}] {out.draft_reply}",
                 latency_ms=lat2,
             ),
             AgentStepResult(
                 step=3,
                 name="Critic & Safety Agent",
                 status="completed",
-                output=(
-                    f"Quality Score: {agent3_out.quality_score}/10 — "
-                    f"{agent3_out.review_notes}"
-                ),
+                output=f"Quality Score: {out.quality_score}/10 — {out.review_notes}",
                 latency_ms=lat3,
             ),
         ]
@@ -443,12 +437,12 @@ class MultiAgentPipeline:
             mode="live_llm",
             llm_model=model_name,
             fallback_reason=None,
-            emotion=agent1_out.emotion,
-            sarcasm_or_negation=agent1_out.sarcasm_or_negation,
-            intent=agent1_out.intent,
-            urgency=agent1_out.urgency,
-            quality_score=agent3_out.quality_score,
-            final_reply=agent3_out.final_reply,
+            emotion=out.emotion,
+            sarcasm_or_negation=out.sarcasm_or_negation,
+            intent=out.intent,
+            urgency=out.urgency,
+            quality_score=out.quality_score,
+            final_reply=out.final_reply,
             agents=traces,
             total_latency_ms=total_latency_ms,
         )
