@@ -33,7 +33,11 @@ jobs:
         id: lint
         run: flake8 app tests
 
-      - name: Run pytest unit, fallback, and latency tests
+      - name: Run Bandit static security scan
+        id: bandit
+        run: bandit -r app/ -ll
+
+      - name: Run pytest unit, security, and latency tests
         id: tests
         env:
           GEMINI_API_KEY: ""
@@ -43,10 +47,11 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Code Quality & Test Summary"
+            echo "### Code Quality, Security & Test Summary"
             echo "| Check | Outcome |"
             echo "| :--- | :--- |"
             echo "| \`flake8 app tests\` | ${{ steps.lint.outcome }} |"
+            echo "| \`bandit -r app/ -ll\` | ${{ steps.bandit.outcome }} |"
             echo "| \`pytest -v --tb=short\` | ${{ steps.tests.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
