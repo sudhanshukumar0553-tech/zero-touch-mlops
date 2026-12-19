@@ -1,5 +1,7 @@
 # Zero-Touch MLOps Sentiment Analysis Service
 
+[![Zero-Touch MLOps & DevSecOps Pipeline](https://github.com/sudhanshukumar0553-tech/zero-touch-mlops/actions/workflows/mlops-pipeline.yml/badge.svg?branch=main)](https://github.com/sudhanshukumar0553-tech/zero-touch-mlops/actions/workflows/mlops-pipeline.yml)
+
 A production-ready, **100% free-tier** MLOps & DevSecOps reference project serving a fast baseline **VADER** sentiment engine and an interactive **3-Agent Gemini LLM pipeline** with **FastAPI**, **Docker**, **GitHub Actions**, **Trivy**, and **Render**.
 
 ---

@@ -24,16 +24,31 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Install dependencies
+      - name: Install runtime and dev dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
 
       - name: Run flake8 linting
+        id: lint
         run: flake8 app tests
 
-      - name: Run pytest unit and latency tests
+      - name: Run pytest unit, fallback, and latency tests
+        id: tests
+        env:
+          GEMINI_API_KEY: ""
         run: pytest -v --tb=short
+
+      - name: Publish quality & test summary
+        if: always()
+        run: |
+          {
+            echo "### Code Quality & Test Summary"
+            echo "| Check | Outcome |"
+            echo "| :--- | :--- |"
+            echo "| \`flake8 app tests\` | ${{ steps.lint.outcome }} |"
+            echo "| \`pytest -v --tb=short\` | ${{ steps.tests.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   build-and-scan:
     name: Build & Security Scan
@@ -45,17 +60,57 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build production Docker image
+        id: docker_build
         run: docker build -t zero-touch-mlops:${{ github.sha }} .
 
       - name: Scan Docker image with Trivy (HIGH & CRITICAL)
+        id: trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: "zero-touch-mlops:${{ github.sha }}"
           format: "table"
+          output: "trivy-results.txt"
           exit-code: "1"
           ignore-unfixed: true
           vuln-type: "os,library"
           severity: "HIGH,CRITICAL"
+
+      - name: Publish Trivy security scan summary
+        if: always()
+        run: |
+          if [ "${{ steps.trivy.outcome }}" = "success" ]; then
+            SCAN_STATUS="PASSED (0 fixable HIGH/CRITICAL vulnerabilities)"
+          else
+            SCAN_STATUS="FAILED (Vulnerabilities detected or scan errored)"
+          fi
+
+          {
+            echo "### Container Security Scan Summary (Trivy)"
+            echo "| Metric | Value |"
+            echo "| :--- | :--- |"
+            echo "| Scan Status | ${SCAN_STATUS} |"
+            echo "| Image | \`zero-touch-mlops:${{ github.sha }}\` |"
+            echo "| Severity Scope | \`HIGH, CRITICAL\` |"
+            echo "| Ignore Unfixed | \`true\` |"
+            echo "| Vulnerability Types | \`os, library\` |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -f "trivy-results.txt" ]; then
+            echo "=== Trivy Scan Output ==="
+            cat trivy-results.txt
+            {
+              echo "<details open>"
+              echo "<summary>Trivy Report Table</summary>"
+              echo ""
+              echo '```text'
+              cat trivy-results.txt
+              echo '```'
+              echo "</details>"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No trivy-results.txt report file generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   deploy:
     name: Deploy to Render
@@ -64,13 +119,19 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Trigger Render Deploy Hook
+      - name: Trigger Render Deploy Hook (or skip if unconfigured)
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK" ]; then
-            echo "::error::RENDER_DEPLOY_HOOK secret is missing. Add it under Settings > Secrets and variables > Actions."
-            exit 1
+            echo "RENDER_DEPLOY_HOOK not configured yet — skipping deploy"
+            {
+              echo "### Deployment Summary"
+              echo "| Target | Status |"
+              echo "| :--- | :--- |"
+              echo "| Render Web Service | Skipped (\`RENDER_DEPLOY_HOOK\` not configured yet) |"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
 
           http_status=$(curl -sS -o /tmp/render_response.txt -w "%{http_code}" -X POST "$RENDER_DEPLOY_HOOK")
@@ -82,3 +143,10 @@ jobs:
             echo "::error::Render deployment trigger failed with HTTP status $http_status"
             exit 1
           fi
+
+          {
+            echo "### Deployment Summary"
+            echo "| Target | Status | HTTP Code |"
+            echo "| :--- | :--- | :--- |"
+            echo "| Render Web Service | Triggered | \`${http_status}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
