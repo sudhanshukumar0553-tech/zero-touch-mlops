@@ -2,7 +2,25 @@
 
 [![Zero-Touch MLOps & DevSecOps Pipeline](https://github.com/sudhanshukumar0553-tech/zero-touch-mlops/actions/workflows/mlops-pipeline.yml/badge.svg?branch=main)](https://github.com/sudhanshukumar0553-tech/zero-touch-mlops/actions/workflows/mlops-pipeline.yml)
 
-A production-ready, **100% free-tier** MLOps & DevSecOps reference project serving a fast baseline **VADER** sentiment engine and an interactive **3-Agent Gemini LLM pipeline** with **FastAPI**, **Docker**, **GitHub Actions**, **Trivy**, and **Render**.
+A production-ready, **100% free-tier** MLOps & DevSecOps reference project serving a fast baseline **VADER** sentiment engine and an interactive **3-Agent Gemini LLM pipeline** with **FastAPI**, **Docker**, **GitHub Actions**, **Trivy**, **Vercel**, and **Render**.
+
+---
+
+## Live Demo
+
+- **Web UI**: [https://zero-touch-mlops.vercel.app](https://zero-touch-mlops.vercel.app)
+- **Interactive API Docs**: [https://zero-touch-mlops.vercel.app/docs](https://zero-touch-mlops.vercel.app/docs)
+- **Health Endpoint**: [https://zero-touch-mlops.vercel.app/health](https://zero-touch-mlops.vercel.app/health)
+
+---
+
+## Security & DevSecOps Highlights
+
+- **Static Security Analysis (Bandit)**: `bandit -r app/ api/` passes with `0` issues and runs in CI on every push to `main`.
+- **28 Automated API & Security Tests**: Full `pytest` coverage across [`tests/test_api.py`](tests/test_api.py) and [`tests/test_security.py`](tests/test_security.py) (baseline ML, `< 2s` latency, 3-agent fallback/retries, XSS/SQLi/prompt-injection handling, `413`/`422` payload limits, `429` rate limiting, and API-key redaction).
+- **Zero-Vulnerability Container Gate (Trivy)**: Multi-stage `python:3.11-slim` image runs as non-root `appuser`, removes bundled `ensurepip` (`CVE-2025-47273`), and passes `aquasecurity/trivy-action` with `0` fixable `HIGH` or `CRITICAL` CVEs.
+- **HTTP Security Hardening**: FastAPI middleware attaches `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Permissions-Policy`, paired with `32 KB` request body caps, `60 req/min` per-IP rate limiting, and XSS-safe DOM rendering (`textContent`).
+- **Vercel Serverless Deployment**: Ready for 100% free serverless hosting via [`api/index.py`](api/index.py) and [`vercel.json`](vercel.json) (`@vercel/python`, ~29 MB runtime bundle) with automated CI deploy-hook support for both Vercel and Render.
 
 ---
 
@@ -60,23 +78,29 @@ A production-ready, **100% free-tier** MLOps & DevSecOps reference project servi
 ├── .github/
 │   └── workflows/
 │       └── mlops-pipeline.yml   # Zero-Touch CI/CD & Trivy security gate
+├── api/
+│   ├── __init__.py
+│   └── index.py                 # Vercel serverless ASGI entrypoint & path normalizer
 ├── app/
 │   ├── __init__.py
 │   ├── agents.py                # 3-step sequential Gemini pipeline + rule-based fallback
-│   ├── main.py                  # FastAPI endpoints & Pydantic schemas
+│   ├── main.py                  # FastAPI endpoints, security headers & rate limiter
 │   ├── model.py                 # VADER sentiment wrapper & latency timing
 │   └── static/
 │       └── index.html           # Interactive Dark/Light UI, agent trace & history
 ├── tests/
 │   ├── __init__.py
-│   └── test_api.py              # pytest unit, fallback & latency tests
+│   ├── test_api.py              # pytest functional, agent & latency tests
+│   └── test_security.py         # pytest security headers, XSS, size & rate-limit tests
 ├── .dockerignore
 ├── .flake8
 ├── .gitignore
+├── .vercelignore
 ├── Dockerfile
 ├── README.md
 ├── requirements.txt             # Slim production dependencies
-└── requirements-dev.txt         # Linting and testing dependencies
+├── requirements-dev.txt         # Linting, security & testing dependencies
+└── vercel.json                  # Vercel @vercel/python routing & bundling config
 ```
 
 ---
