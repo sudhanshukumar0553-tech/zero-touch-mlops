@@ -1,0 +1,1 @@
+"""Vercel serverless package entrypoint."""

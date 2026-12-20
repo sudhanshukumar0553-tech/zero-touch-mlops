@@ -339,3 +339,17 @@ def test_agent_analyze_rejects_blank_text(client: TestClient) -> None:
     """POST /agent-analyze should reject blank inputs with HTTP 422."""
     response = client.post("/agent-analyze", json={"text": "   "})
     assert response.status_code == 422
+
+
+def test_vercel_entrypoint_exposes_fastapi_app() -> None:
+    """api/index.py should expose FastAPI app and serve frontend HTML cleanly."""
+    from api.index import app as vercel_app
+
+    assert vercel_app is app
+    with TestClient(vercel_app) as vercel_client:
+        root_resp = vercel_client.get("/")
+        health_resp = vercel_client.get("/health")
+    assert root_resp.status_code == 200
+    assert "Zero-Touch MLOps" in root_resp.text
+    assert health_resp.status_code == 200
+    assert health_resp.json()["status"] == "healthy"

@@ -231,6 +231,10 @@ In your repository's **Actions** tab, verify that:
 
 ## Live Deployment Note
 
-- **Zero-Touch Rollouts**: Every push to `main` runs `flake8`, `pytest`, Docker image build, and Trivy `HIGH`/`CRITICAL` scanning before triggering the Render Deploy Hook.
+- **Zero-Touch Rollouts (Vercel & Render)**: Every push to `main` runs `flake8`, `bandit`, `pytest`, Docker image build, and Trivy `HIGH`/`CRITICAL` scanning before triggering `VERCEL_DEPLOY_HOOK` (or falling back to `RENDER_DEPLOY_HOOK` if configured).
+- **Vercel Serverless Deployment (100% Free Hobby Tier)**:
+  1. Import your GitHub repository in [Vercel Dashboard](https://vercel.com/new). Vercel automatically reads [`vercel.json`](vercel.json) and [`api/index.py`](api/index.py), bundling `app/**` and installing `requirements.txt` (~29 MB unpacked).
+  2. *(Optional)* Add `GEMINI_API_KEY` and `GEMINI_MODEL` in **Project Settings → Environment Variables**.
+  3. *(Zero-Touch CI Gate)* Under **Project Settings → Git → Deploy Hooks**, create a hook on `main` and store its URL as `VERCEL_DEPLOY_HOOK` in GitHub Repository Secrets (optionally configure **Ignored Build Step** to `exit 0` if you only want CI-gated deploys via the hook).
 - **Render Environment Variables (Optional)**: Add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) under Render **Environment** to enable server-side live LLM responses, or enter a session key directly in the UI's **API Key Settings** drawer. Without a key, `/agent-analyze` runs safely in `demo_fallback` mode.
 - **Free-Tier Cold Starts**: Render free instances spin down after inactivity; the first request after sleep may take ~30–50 seconds while the container wakes, after which VADER inference responds in milliseconds (`GET /health` verifies readiness).

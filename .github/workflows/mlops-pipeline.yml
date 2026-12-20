@@ -31,11 +31,11 @@ jobs:
 
       - name: Run flake8 linting
         id: lint
-        run: flake8 app tests
+        run: flake8 app api tests
 
       - name: Run Bandit static security scan
         id: bandit
-        run: bandit -r app/ -ll
+        run: bandit -r app/ api/ -ll
 
       - name: Run pytest unit, security, and latency tests
         id: tests
@@ -50,8 +50,8 @@ jobs:
             echo "### Code Quality, Security & Test Summary"
             echo "| Check | Outcome |"
             echo "| :--- | :--- |"
-            echo "| \`flake8 app tests\` | ${{ steps.lint.outcome }} |"
-            echo "| \`bandit -r app/ -ll\` | ${{ steps.bandit.outcome }} |"
+            echo "| \`flake8 app api tests\` | ${{ steps.lint.outcome }} |"
+            echo "| \`bandit -r app/ api/ -ll\` | ${{ steps.bandit.outcome }} |"
             echo "| \`pytest -v --tb=short\` | ${{ steps.tests.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -118,34 +118,41 @@ jobs:
           fi
 
   deploy:
-    name: Deploy to Render
+    name: Deploy to Vercel or Render
     needs: [quality-and-test, build-and-scan]
     if: ${{ success() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
 
     steps:
-      - name: Trigger Render Deploy Hook (or skip if unconfigured)
+      - name: Trigger Vercel or Render Deploy Hook (or skip if unconfigured)
         env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
-          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
-            echo "RENDER_DEPLOY_HOOK not configured yet — skipping deploy"
+          if [ -n "$VERCEL_DEPLOY_HOOK" ]; then
+            TARGET_NAME="Vercel"
+            DEPLOY_HOOK_URL="$VERCEL_DEPLOY_HOOK"
+          elif [ -n "$RENDER_DEPLOY_HOOK" ]; then
+            TARGET_NAME="Render"
+            DEPLOY_HOOK_URL="$RENDER_DEPLOY_HOOK"
+          else
+            echo "Neither VERCEL_DEPLOY_HOOK nor RENDER_DEPLOY_HOOK is configured yet — skipping deploy"
             {
               echo "### Deployment Summary"
               echo "| Target | Status |"
               echo "| :--- | :--- |"
-              echo "| Render Web Service | Skipped (\`RENDER_DEPLOY_HOOK\` not configured yet) |"
+              echo "| Vercel / Render | Skipped (no deploy hook secret configured yet) |"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          http_status=$(curl -sS -o /tmp/render_response.txt -w "%{http_code}" -X POST "$RENDER_DEPLOY_HOOK")
-          echo "Render Deploy Hook HTTP status: $http_status"
-          cat /tmp/render_response.txt
+          http_status=$(curl -sS -o /tmp/deploy_response.txt -w "%{http_code}" -X POST "$DEPLOY_HOOK_URL")
+          echo "${TARGET_NAME} Deploy Hook HTTP status: $http_status"
+          cat /tmp/deploy_response.txt
           echo ""
 
           if [ "$http_status" -lt 200 ] || [ "$http_status" -ge 300 ]; then
-            echo "::error::Render deployment trigger failed with HTTP status $http_status"
+            echo "::error::${TARGET_NAME} deployment trigger failed with HTTP status $http_status"
             exit 1
           fi
 
@@ -153,5 +160,5 @@ jobs:
             echo "### Deployment Summary"
             echo "| Target | Status | HTTP Code |"
             echo "| :--- | :--- | :--- |"
-            echo "| Render Web Service | Triggered | \`${http_status}\` |"
+            echo "| ${TARGET_NAME} | Triggered | \`${http_status}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

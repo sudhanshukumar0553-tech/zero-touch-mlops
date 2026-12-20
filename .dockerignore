@@ -14,7 +14,10 @@ __pycache__
 .coverage
 htmlcov
 
-# Tests, linting & docs
+# Tests, serverless config, linting & docs
+api
+vercel.json
+.vercelignore
 tests
 .flake8
 *.md
