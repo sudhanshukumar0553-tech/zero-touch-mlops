@@ -342,14 +342,24 @@ def test_agent_analyze_rejects_blank_text(client: TestClient) -> None:
 
 
 def test_vercel_entrypoint_exposes_fastapi_app() -> None:
-    """api/index.py should expose FastAPI app and serve frontend HTML cleanly."""
+    """api/index.py should expose FastAPI app, preserve paths, and normalize /api/index."""
     from api.index import app as vercel_app
 
     assert vercel_app is app
     with TestClient(vercel_app) as vercel_client:
         root_resp = vercel_client.get("/")
+        index_resp = vercel_client.get("/api/index")
+        index_slash_resp = vercel_client.get("/api/index/")
         health_resp = vercel_client.get("/health")
+        prefixed_health_resp = vercel_client.get("/api/index/health")
+
     assert root_resp.status_code == 200
     assert "Zero-Touch MLOps" in root_resp.text
+    assert index_resp.status_code == 200
+    assert "Zero-Touch MLOps" in index_resp.text
+    assert index_slash_resp.status_code == 200
+    assert "Zero-Touch MLOps" in index_slash_resp.text
     assert health_resp.status_code == 200
     assert health_resp.json()["status"] == "healthy"
+    assert prefixed_health_resp.status_code == 200
+    assert prefixed_health_resp.json()["status"] == "healthy"
